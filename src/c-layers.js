@@ -1,0 +1,117 @@
+
+/* ---------- layers ---------- */
+let lseq=0;const newLid=()=>'L'+Date.now().toString(36)+(lseq++).toString(36);
+function mkLayer(m){const l={id:m.id||newLid(),name:m.name||'Layer',visible:m.visible!==false,locked:!!m.locked,opacity:m.opacity??100,blend:GCO[m.blend]?m.blend:'normal',objs:m.objs||[],cv:mk(IW,IH),built:null};l.cx=l.cv.getContext('2d');return l}
+const AL=()=>L.find(l=>l.id===act)||L[L.length-1];
+const metaOf=l=>({id:l.id,name:l.name,visible:l.visible,locked:l.locked,opacity:l.opacity,blend:l.blend,objs:l.objs});
+function buildLayer(l){l.cx.setTransform(1,0,0,1,0,0);l.cx.clearRect(0,0,IW,IH);for(const o of l.objs)paintObj(l.cx,o);l.built=l.objs}
+function ensureBuilt(){for(const l of L)if(l.built!==l.objs)buildLayer(l)}
+function setDoc(page){[DW,DH]=DOCS[page]||DOCS.landscape;IW=Math.round(DW*RES);IH=Math.round(DH*RES);
+  for(const c of [scr,work]){c.width=IW;c.height=IH}comp=null;nestPool.length=0;for(const l of L){l.cv.width=IW;l.cv.height=IH;l.built=null}}
+const snapshot=()=>({layers:L.map(metaOf),act});
+function pushUndo(){undo.push(snapshot());if(undo.length>120)undo.shift();redo=[]}
+function restore(s){const old=new Map(L.map(l=>[l.id,l]));L=s.layers.map(m=>{const e=old.get(m.id);if(e){Object.assign(e,m);return e}return mkLayer(m)});act=s.act;if(!L.some(l=>l.id===act))act=L[L.length-1].id;ensureBuilt()}
+function after(){sync();draw();dirty();layersSoon()}
+function commitObjs(l,next,added){pushUndo();l.objs=next;if(added){paintObj(l.cx,added);l.built=next}else buildLayer(l);after()}
+function commitMeta(fn){pushUndo();fn();ensureBuilt();after()}
+function doUndo(){if(cutMode)return;if(flt){flt=null;sync();draw();return}if(sel){cancelSel();return}if(textEd)commitText();if(!undo.length)return;redo.push(snapshot());restore(undo.pop());after()}
+function doRedo(){if(cutMode||sel||textEd||flt)return;if(!redo.length)return;undo.push(snapshot());restore(redo.pop());after()}
+function editable(){const l=AL();if(!l.visible){toast('This layer is hidden — show it to draw on it');return null}if(l.locked){toast('This layer is locked');return null}return l}
+function compositeAll(){if(!comp||comp.width!==IW||comp.height!==IH)comp=mk(IW,IH);const c=comp.getContext('2d');c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.clearRect(0,0,IW,IH);
+  for(const l of L)if(l.visible){c.globalAlpha=l.opacity/100;c.globalCompositeOperation=GCO[l.blend];c.drawImage(l.cv,0,0)}c.globalAlpha=1;c.globalCompositeOperation='source-over';return comp}
+function exportCanvas(transparent){const e=mk(IW,IH),c=e.getContext('2d');if(!transparent){c.fillStyle=PAPER;c.fillRect(0,0,IW,IH)}
+  for(const l of L)if(l.visible){c.globalAlpha=l.opacity/100;c.globalCompositeOperation=GCO[l.blend];c.drawImage(l.cv,0,0)}return e}
+function thumbOf(){const w=360,h=Math.round(w*DH/DW),t=mk(w,h),c=t.getContext('2d');c.fillStyle=PAPER;c.fillRect(0,0,w,h);c.imageSmoothingQuality='high';
+  for(const l of L)if(l.visible){c.globalAlpha=l.opacity/100;c.globalCompositeOperation=GCO[l.blend];c.drawImage(l.cv,0,0,w,h)}return t.toDataURL('image/jpeg',.8)}
+
+/* ---------- screen ---------- */
+let raf=0;function draw(){if(raf)return;raf=requestAnimationFrame(render)}
+function paperOn(c,lw){const paper=D?D.paper:'plain';c.fillStyle=PAPER;c.fillRect(0,0,DW,DH);c.strokeStyle=c.fillStyle=RULE;c.lineWidth=lw;const g=32;
+  if(paper==='grid'){c.beginPath();for(let x=g;x<DW;x+=g){c.moveTo(x,0);c.lineTo(x,DH)}for(let y=g;y<DH;y+=g){c.moveTo(0,y);c.lineTo(DW,y)}c.stroke()}
+  if(paper==='dots'){c.beginPath();for(let x=g;x<DW;x+=g)for(let y=g;y<DH;y+=g){c.moveTo(x+lw*1.6,y);c.arc(x,y,lw*1.6,0,7)}c.fill()}
+  if(paper==='lines'){c.beginPath();for(let y=g*2;y<DH;y+=g){c.moveTo(0,y);c.lineTo(DW,y)}c.stroke()}}
+function render(){raf=0;if(!SW||!D)return;const s=view.s;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,SW,SH);
+  ctx.save();ctx.translate(view.x,view.y);ctx.scale(s,s);
+  ctx.save();ctx.shadowColor='rgba(0,0,0,.22)';ctx.shadowBlur=24;ctx.shadowOffsetY=6;ctx.fillStyle=PAPER;ctx.fillRect(0,0,DW,DH);ctx.restore();
+  paperOn(ctx,1/s);ctx.beginPath();ctx.rect(0,0,DW,DH);ctx.clip();
+  if(!cutMode||((cut.mode==='outline'||cut.mode==='colours')&&cut.src==='photo'))drawRef(ctx);
+  ctx.imageSmoothingQuality='high';if(cutMode)ctx.globalAlpha=.22;
+  for(const l of L){if(!l.visible)continue;const a=(cutMode?.22:1)*l.opacity/100;ctx.globalAlpha=a;ctx.globalCompositeOperation=GCO[l.blend];let src=l.cv;
+    if(l.id===act){if(sel)src=sel.base;
+      if(cur){wctx.setTransform(1,0,0,1,0,0);wctx.clearRect(0,0,IW,IH);wctx.drawImage(src,0,0);
+        let b=objBox(cur);if(b&&lastBox){const X=Math.min(b.X,lastBox.X),Y=Math.min(b.Y,lastBox.Y);sctx.setTransform(1,0,0,1,0,0);sctx.clearRect(X,Y,Math.max(b.X+b.W,lastBox.X+lastBox.W)-X,Math.max(b.Y+b.H,lastBox.Y+lastBox.H)-Y)}
+        lastBox=paintStroke(wctx,cur,false)||lastBox;src=work}}
+    ctx.drawImage(src,0,0,DW,DH);
+    if(l.id===act){if(sel){ctx.save();ctx.transform(...sel.m);ctx.translate(sel.L.X/RES,sel.L.Y/RES);ctx.scale(1/RES,1/RES);ctx.drawImage(sel.L.img,0,0);ctx.restore()}
+      if(textDrag)drawText(ctx,textDrag.o,true);
+      if(flt){ctx.save();if(flt.o.t==='img')paintImg(ctx,flt.o,true);else paintShape(ctx,flt.o,true);ctx.restore()}}}
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  ctx.restore();overlays();
+  if(st.mirror&&!cutMode){ctx.save();ctx.strokeStyle=ACC;ctx.globalAlpha=.5;ctx.setLineDash([6,8]);ctx.lineWidth=1.2;ctx.beginPath();const ax=view.x+DW/2*s;ctx.moveTo(ax,view.y);ctx.lineTo(ax,view.y+DH*s);ctx.stroke();ctx.restore()}
+  const sz=getSet().size;
+  if(hover&&sz&&!cutMode&&(sz*s>8||st.tool==='eraser')&&!pan&&!pinch&&!['text','lasso','hand','fill'].includes(st.tool)&&!photoAdjust&&!flt){ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2),0,7);ctx.strokeStyle='rgba(28,28,30,.55)';ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2)+1,0,7);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke()}}
+function overlays(){const s=view.s,S=q=>({x:view.x+q.x*s,y:view.y+q.y*s});ctx.save();
+  const dash=(pts,close)=>{ctx.beginPath();pts.forEach((q,i)=>{const p=S(q);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});if(close)ctx.closePath();
+    ctx.setLineDash([]);ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.stroke();ctx.setLineDash([6,5]);ctx.lineWidth=1.4;ctx.strokeStyle=ACC;ctx.stroke()};
+  const handles=(t,r,b)=>{ctx.setLineDash([]);ctx.strokeStyle=ACC;ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(t.x,t.y);ctx.lineTo(r.x,r.y);ctx.stroke();
+    for(const q of [r,b]){ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=2;ctx.stroke()}};
+  if(lasso&&lasso.length>1)dash(P2(lasso),false);
+  if(sel){dash(sel.poly.map(a=>M.ap(sel.m,{x:a[0],y:a[1]})),true);const h=selHandles();handles(S(h.top),S(h.rot),S(h.br))}
+  if(flt){const h=fltHandles(flt.o);dash(h.corners,true);handles(S(h.top),S(h.rot),S(h.br))}
+  if(photoAdjust&&D&&D.ref){const R=D.ref,c={x:R.x+R.w/2,y:R.y+R.h/2},co=Math.cos(R.r),si=Math.sin(R.r),rot=q=>({x:c.x+(q.x-c.x)*co-(q.y-c.y)*si,y:c.y+(q.x-c.x)*si+(q.y-c.y)*co});
+    dash([{x:R.x,y:R.y},{x:R.x+R.w,y:R.y},{x:R.x+R.w,y:R.y+R.h},{x:R.x,y:R.y+R.h}].map(rot),true)}
+  if(cutMode&&cutOut){ctx.lineJoin='round';cutOut.forEach((o,i)=>{if(!o.inc||(cut.show>=0&&cut.show!==i))return;const col=previewCol(o.col);
+    for(const pass of [[3.6,'rgba(255,255,255,.9)'],[1.5,col]]){ctx.lineWidth=pass[0];ctx.strokeStyle=pass[1];ctx.beginPath();
+      for(const p of o.paths){p.pts.forEach((q,j)=>{const a=S(q);j?ctx.lineTo(a.x,a.y):ctx.moveTo(a.x,a.y)});if(p.closed)ctx.closePath()}ctx.stroke()}})}
+  ctx.restore();if(textEd)positionText()}
+function previewCol(c){const [r,g,b]=rgbOf(c),lum=.299*r+.587*g+.114*b;return lum>200?'#8c8a85':c}
+
+/* ---------- view: zoom and pan ---------- */
+const clampS=v=>Math.max(.1,Math.min(8,v));
+function insets(){const ph=SW<=760,rp=st.lpOpen&&!ph&&!cutMode?272:0;
+  if(cutMode){const h=$('cutp').offsetHeight||200;return ph?{l:10,r:10,t:h+14,b:60}:{l:28,r:28,t:h+26,b:28}}
+  return ph?{l:10,r:10,t:104,b:130}:{l:68,r:28+rp,t:66,b:70}}
+function fit(){if(!SW)return;const m=insets(),aw=Math.max(100,SW-m.l-m.r),ah=Math.max(100,SH-m.t-m.b);view.s=clampS(Math.min(aw/DW,ah/DH));view.x=m.l+(aw-DW*view.s)/2;view.y=m.t+(ah-DH*view.s)/2;autoFit=true;syncZoom();draw()}
+function keepOn(){const s=view.s,k=80;view.x=Math.min(SW-k,Math.max(k-DW*s,view.x));view.y=Math.min(SH-k,Math.max(k-DH*s,view.y))}
+function zoomAt(f,sx,sy){const ns=clampS(view.s*f);view.x=sx-(sx-view.x)*ns/view.s;view.y=sy-(sy-view.y)*ns/view.s;view.s=ns;autoFit=false;keepOn();syncZoom();draw()}
+function syncZoom(){$('zpct').textContent=Math.round(view.s*100)+'%'}
+const ro=new ResizeObserver(()=>{const r=stage.getBoundingClientRect();if(!r.width||!r.height)return;SW=r.width;SH=r.height;dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=Math.round(SW*dpr);cv.height=Math.round(SH*dpr);if(autoFit)fit();else{keepOn();draw()}});
+ro.observe(stage);
+
+/* ---------- lasso selections (active layer) ---------- */
+function startSel(poly,mode='move',m=M.I()){const l=AL(),Lf=liftFrom(l.cv,poly);if(!Lf)return;const base=mk(IW,IH),bc=base.getContext('2d');bc.drawImage(l.cv,0,0);if(mode!=='copy')cutPoly(bc,poly);
+  sel={poly,L:Lf,base,m,mode,box:bbox(P2(poly)),lid:l.id};$('note').textContent='';sync();draw()}
+function selCentre(){const b=sel.box;return M.ap(sel.m,{x:b.x+b.w/2,y:b.y+b.h/2})}
+function selHandles(){const b=sel.box,m=sel.m,br=M.ap(m,{x:b.x+b.w,y:b.y+b.h}),top=M.ap(m,{x:b.x+b.w/2,y:b.y}),c=selCentre(),ux=top.x-c.x,uy=top.y-c.y,ul=Math.hypot(ux,uy)||1;
+  return{br,top,rot:{x:top.x+ux/ul*34/view.s,y:top.y+uy/ul*34/view.s}}}
+function commitSel(){if(!sel)return;const s=sel;sel=null;selDrag=null;const id=s.m.every((v,i)=>Math.abs(v-[1,0,0,1,0,0][i])<1e-4);
+  const l=L.find(x=>x.id===s.lid);if(id||!l){sync();draw();return}const o={t:'move',poly:s.poly,m:s.m.map(v=>Math.round(v*1e4)/1e4),mode:s.mode};commitObjs(l,l.objs.concat([o]),o)}
+function cancelSel(){sel=null;selDrag=null;sync();draw()}
+function delSel(){if(!sel)return;const s=sel;sel=null;selDrag=null;const l=L.find(x=>x.id===s.lid);if(s.mode==='copy'||!l){sync();draw();return}const o={t:'move',poly:s.poly,m:M.I(),mode:'del'};commitObjs(l,l.objs.concat([o]),o);toast('Selection deleted','Undo',doUndo)}
+function flipSel(){if(!sel)return;sel.m=about(selCentre(),M.S(-1,1),sel.m);draw()}
+function dupSel(){if(!sel)return;const s=sel;commitSel();const poly=s.poly.map(a=>{const q=M.ap(s.m,{x:a[0],y:a[1]});return[r1(q.x),r1(q.y)]});startSel(poly,'copy',M.T(30,30));if(sel)toast('Copied — drag it into place')}
+async function stickerFromSel(){if(!sel)return;const im=sel.L.img,w=im.width,h=im.height,d=im.getContext('2d').getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0){toast('Nothing to save in that selection');return}const t=mk(x1-x0+1,y1-y0+1);t.getContext('2d').drawImage(im,-x0,-y0);
+  await dbPut({id:newId(),name:'Sticker '+when(Date.now()),src:t.toDataURL('image/png'),w:t.width/RES,h:t.height/RES,created:Date.now()},'stickers').catch(e=>logErr(e));
+  toast('Saved to your stickers — find them under Insert')}
+
+/* ---------- placing images, stickers and shapes ---------- */
+function fltHandles(o){const c={x:o.x+o.w/2,y:o.y+o.h/2},co=Math.cos(o.r||0),si=Math.sin(o.r||0),R_=q=>({x:c.x+(q.x-c.x)*co-(q.y-c.y)*si,y:c.y+(q.x-c.x)*si+(q.y-c.y)*co});
+  const corners=[{x:o.x,y:o.y},{x:o.x+o.w,y:o.y},{x:o.x+o.w,y:o.y+o.h},{x:o.x,y:o.y+o.h}].map(R_),top=R_({x:c.x,y:o.y}),ux=top.x-c.x,uy=top.y-c.y,ul=Math.hypot(ux,uy)||1;
+  return{c,corners,br:corners[2],top,rot:{x:top.x+ux/ul*34/view.s,y:top.y+uy/ul*34/view.s}}}
+function startFloat(o){commitText();commitSel();flt={o};$('note').textContent='';sync();draw()}
+function commitFloat(){if(!flt)return;const o=flt.o;flt=null;fltDrag=null;const l=editable();if(!l){sync();draw();return}
+  for(const k of ['x','y','w','h'])o[k]=r1(o[k]);o.r=Math.round((o.r||0)*1e4)/1e4;commitObjs(l,l.objs.concat([o]),o)}
+async function loadAsset(id,src){if(assetImgs.has(id))return assetImgs.get(id);const im=new Image();await new Promise(r=>{im.onload=r;im.onerror=r;im.src=src});if(im.naturalWidth)assetImgs.set(id,im);return im}
+async function insertImageFile(f){if(!f||!/^image\//.test(f.type)||!D)return;
+  try{const im=new Image(),u=URL.createObjectURL(f);await new Promise((res,rej)=>{im.onload=res;im.onerror=rej;im.src=u});
+    const k=Math.min(1,2000/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),c=mk(w,h);c.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
+    const png=/png|webp|gif|svg/.test(f.type),src=png?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.9);await placeAsset(newId(),src,w,h,'Placing image')}
+  catch(e){toast('That file couldn’t be opened as a picture');logErr('insert: '+e)}}
+async function placeAsset(id,src,w,h,label,nat){D.assets=D.assets||{};D.assets[id]=src;await loadAsset(id,src);
+  const sc=nat?Math.min(1,DW*.9/w,DH*.9/h):Math.min(DW*.6/w,DH*.6/h,4);$('fName').textContent=label;startFloat({t:'img',a:id,x:(DW-w*sc)/2,y:(DH-h*sc)/2,w:w*sc,h:h*sc,r:0,flip:false,op:100})}
+function placeShape(sh){const c=st.c==='#ffffff'?'ink':st.c,z=Math.min(DW,DH)*.3;$('fName').textContent='Placing '+sh[1].toLowerCase();
+  startFloat({t:'shape',d:sh[2],x:(DW-z)/2,y:(DH-z)/2,w:z,h:z,r:0,flip:false,c,op:100})}

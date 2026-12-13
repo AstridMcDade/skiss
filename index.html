@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Skiss</title>
+<meta name="claude:search" content="Skiss is a professional sketching and cut-file studio for phones, tablets and computers. It has layers with blend modes, pressure-sensitive pencil, ink, charcoal, crayon, airbrush, fur and grass brushes, images, stickers and shapes, mirror symmetry and photo tracing. It turns drawings into vinyl-cutter files: single outlines, two to six colour layers, shadow box papercraft sheets and pen lines, as DXF or SVG. It looks like a neutral design-studio app with a white page on a grey desk.">
+<meta name="theme-color" content="#1b1b1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Skiss">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="skiss.css">
+</head>
+<body>
+
+<!-- ================= GALLERY ================= -->
+<section class="view" id="home" aria-label="Your drawings">
+  <header class="hbar">
+    <div class="brand"><img src="icons/icon-192.png" alt=""><b>Skiss</b><span id="ver"></span></div>
+    <button class="ib" id="aboutB" data-ic="feedback"><span class="lbl">Feedback</span></button>
+    <button class="ib" id="backupB" data-ic="backup"><span class="lbl">Back up</span></button>
+    <button class="ib primary" id="newTop" data-ic="plus"><span class="lbl">New drawing</span></button>
+  </header>
+  <div class="hwrap">
+    <h1>Drawings</h1>
+    <p class="lede">Draw in layers, then turn the work into cut files for vinyl, papercraft and sketch pens. Everything stays on this device.</p>
+    <div class="banner hide" id="inst"><p id="instT"></p><button class="ib primary hide" id="instB">Install Skiss</button><button class="ib" id="instX" aria-label="Hide this tip" data-ic="close"></button></div>
+    <div class="grid" id="grid"></div>
+    <p class="foot" id="foot"></p>
+  </div>
+</section>
+
+<!-- ================= EDITOR ================= -->
+<section class="view" id="editor" aria-label="Drawing">
+<header class="bar">
+  <div class="lead">
+    <button class="ib" id="backB" title="Back to drawings" aria-label="Back to drawings" data-ic="back"></button>
+    <button class="dname" id="dname" title="Rename"></button>
+  </div>
+  <div class="grp modes">
+    <button class="ib" id="insertB" title="Insert an image, sticker or shape" data-ic="insert"><span class="lbl">Insert</span></button>
+    <button class="ib" id="photo" title="Reference photo for tracing" data-ic="ref"><span class="lbl" id="photoT">Reference</span></button>
+    <button class="ib" id="mirror" title="Mirror (X)" data-ic="mirror"><span class="lbl">Mirror</span></button>
+    <button class="ib" id="smart" title="Smart shapes (S)" data-ic="smart"><span class="lbl">Smart shapes</span></button>
+    <button class="ib" id="pageB" aria-expanded="false" title="Page and paper" data-ic="page"><span class="lbl">Page</span></button>
+  </div>
+  <div class="grp acts">
+    <button class="ib" id="undo" title="Undo (Ctrl+Z, two-finger tap)" aria-label="Undo" data-ic="undo"></button>
+    <button class="ib" id="redo" title="Redo (Ctrl+Shift+Z, three-finger tap)" aria-label="Redo" data-ic="redo"></button>
+    <span class="sep"></span>
+    <button class="ib" id="layersB" title="Layers" data-ic="layers"><span class="lbl">Layers</span></button>
+    <button class="ib" id="cutB" title="Cut files for a vinyl cutter" data-ic="cut"><span class="lbl">Cut files</span></button>
+    <button class="ib primary" id="exportB" title="Export" data-ic="export"><span class="lbl">Export</span></button>
+  </div>
+  <div class="pop hide" id="pagePop" role="dialog" aria-label="Page and paper">
+    <div class="blk"><h2>Page shape</h2><div class="seg" id="segPage"><button data-v="landscape">Landscape</button><button data-v="portrait">Portrait</button><button data-v="square">Square</button></div></div>
+    <div class="blk"><h2>Paper guide (not exported)</h2><div class="seg" id="segPaper"><button data-v="plain">Plain</button><button data-v="grid">Grid</button><button data-v="dots">Dots</button><button data-v="lines">Lined</button></div></div>
+  </div>
+</header>
+
+<div class="stage" id="stage">
+  <canvas id="cv" aria-label="Drawing page"></canvas>
+  <div class="panel rail" id="tools" role="toolbar" aria-label="Tools"></div>
+
+  <div class="panel topbar" id="brush">
+    <button class="bpick" id="bpick" aria-expanded="false" title="Brush library"><canvas id="bp" aria-hidden="true"></canvas><span id="bname">Pencil</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
+    <label class="sl" id="sizeL">Size <input type="range" id="size" min="1" max="120"><b id="sizeV"></b></label>
+    <label class="sl" id="opL">Opacity <input type="range" id="op" min="5" max="100"><b id="opV"></b></label>
+    <button class="pill hide" id="fillAll" title="Fill up to lines on every visible layer, not just this one">Use all layers</button>
+    <div class="seg mini hide" id="segFont" aria-label="Font"><button data-v="sans">Sans</button><button data-v="serif" style="font-family:Georgia,serif">Serif</button><button data-v="hand" style="font-family:'Bradley Hand','Segoe Print','Chalkboard SE','Comic Sans MS',cursive">Hand</button><button data-v="bold" style="font-weight:800">Bold</button></div>
+    <span class="hint hide" id="hint"></span>
+    <button class="pill go hide" id="tDone">Done</button>
+  </div>
+  <div class="pop hide" id="brushPop" role="dialog" aria-label="Brush library" style="top:62px">
+    <h2>Brushes</h2><div class="bgrid" id="bgrid"></div>
+    <div class="blk" style="margin-top:12px"><h2>Pen pressure</h2><div class="seg" id="segPress"><button data-v="light">Light</button><button data-v="normal">Normal</button><button data-v="firm">Firm</button></div>
+    <p class="small" style="margin:6px 0 0">Light makes a soft touch go further. Firm needs more pressure for thick lines. Without a stylus, speed controls line weight.</p></div>
+  </div>
+
+  <div class="panel topbar hide" id="sbar" aria-label="Selection">
+    <span class="hint shint">Drag to move · corner to resize · top dot to turn</span>
+    <button class="tb" id="sFlip" title="Flip" aria-label="Flip" data-ic="mirror"></button>
+    <button class="tb" id="sDup" title="Duplicate" aria-label="Duplicate" data-ic="dup"></button>
+    <button class="tb" id="sStk" title="Save as sticker" aria-label="Save as sticker" data-ic="sticker"></button>
+    <button class="tb" id="sDel" title="Delete" aria-label="Delete" data-ic="trash"></button>
+    <button class="pill" id="sCancel">Cancel</button><button class="pill go" id="sDone">Done</button>
+  </div>
+  <div class="panel topbar hide" id="fbar" aria-label="Placing">
+    <span class="hint" id="fName">Placing image</span>
+    <label class="sl">Opacity <input type="range" id="fOp" min="5" max="100"><b id="fOpV"></b></label>
+    <button class="tb" id="fFlip" title="Flip" aria-label="Flip" data-ic="mirror"></button>
+    <button class="tb" id="fDel" title="Remove" aria-label="Remove" data-ic="trash"></button>
+    <button class="pill go" id="fDone">Place</button>
+  </div>
+  <div class="panel topbar hide" id="pbar" aria-label="Reference photo">
+    <button class="pill go" id="pTrace" title="Turn the photo's outlines into editable lines on a new layer">Trace to lines</button>
+    <label class="sl" title="Fewer or more traced lines">Detail <input type="range" id="trDet" min="1" max="9"><b id="trDetV"></b></label>
+    <button class="pill" id="pAdj" title="Drag or pinch to position the photo">Move photo</button>
+    <label class="sl">Strength <input type="range" id="refOp" min="0" max="90"><b id="refV"></b></label>
+    <div class="seg mini" id="segRef" aria-label="Show photo as"><button data-v="photo">Photo</button><button data-v="gray">B&amp;W</button><button data-v="edges">Outline</button></div>
+    <button class="tb" id="pFlip" title="Flip photo" aria-label="Flip photo" data-ic="mirror"></button>
+    <button class="tb" id="pNew" title="Choose another photo" aria-label="Choose another photo" data-ic="ref"></button>
+    <button class="tb" id="pDel" title="Remove photo" aria-label="Remove photo" data-ic="trash"></button>
+    <button class="pill go" id="pDone">Done</button>
+  </div>
+
+  <div class="panel topbar cutp hide" id="cutp" aria-label="Cut files">
+    <div class="crow"><div class="seg" id="segCut" aria-label="Cut type" style="flex-wrap:wrap"><button data-v="outline">Outline</button><button data-v="colours">Colours</button><button data-v="layers">Layers</button><button data-v="shadow">Shadow box</button><button data-v="pen">Pen line</button></div></div>
+    <div class="crow">
+      <div class="seg mini" id="segSrc" data-m="outline colours" aria-label="Trace from"><button data-v="drawing">Drawing</button><button data-v="photo">Reference photo</button></div>
+      <label class="sl" data-m="outline">Threshold <input type="range" id="cThr" min="20" max="250"><b id="cThrV"></b></label>
+      <label class="sl" data-m="colours">Colours <input type="range" id="cN" min="2" max="6"><b id="cNV"></b></label>
+      <div class="seg mini" id="segLay" data-m="colours layers" aria-label="How layers fit"><button data-v="stacked">Stacked</button><button data-v="side">Side by side</button></div>
+      <label class="sl" data-m="colours layers" id="ovL">Overlap <input type="range" id="cOv" min="0" max="20"><b id="cOvV"></b></label>
+      <label class="sl" data-m="shadow">Frame <input type="range" id="cFr" min="3" max="25"><b id="cFrV"></b></label>
+      <button class="pill" id="cHoles" data-m="outline">Cut holes</button>
+    </div>
+    <div class="crow">
+      <label class="sl">Smooth <input type="range" id="cSm" min="0" max="4" step="1"><b id="cSmV"></b></label>
+      <label class="sl" data-m="outline colours layers shadow">Ignore specks <input type="range" id="cSp" min="0" max="10"><b id="cSpV"></b></label>
+      <button class="pill" id="cReg" data-m="colours layers" title="Small squares in the same place on every file, to line the layers up">Registration marks</button>
+      <label class="sl">Width <input type="number" id="cW" min="1" max="300" step="0.5" inputmode="decimal"> cm</label>
+    </div>
+    <div class="outs" id="cOuts"></div>
+    <div class="cwarn" id="cWarn"></div>
+    <div class="crow"><span class="cinfo grow" id="cInfo"></span>
+      <button class="pill" id="cSvg" title="Silhouette Designer Edition and up, Cricut and most design apps">SVG</button><button class="pill go" id="cDxf" title="Opens in the free Silhouette Studio Basic Edition">DXF</button><button class="pill" id="cClose">Close</button></div>
+  </div>
+
+  <aside class="panel layers hide" id="layersP" aria-label="Layers">
+    <div class="lhead"><b>Layers</b><span id="lCount"></span><button class="tb" id="lAdd" title="New layer" aria-label="New layer" data-ic="plus"></button><button class="tb" id="lClose" title="Close" aria-label="Close layers" data-ic="close"></button></div>
+    <div class="llist" id="llist"></div>
+    <div class="lfoot">
+      <label class="sl">Opacity <input type="range" id="lOp" min="0" max="100"><b id="lOpV"></b></label>
+      <label class="sl">Blend <select id="lBlend"></select></label>
+      <div class="row">
+        <button class="tb" id="lUp" title="Move up" aria-label="Move layer up" data-ic="up"></button>
+        <button class="tb" id="lDown" title="Move down" aria-label="Move layer down" data-ic="down"></button>
+        <button class="tb" id="lDup" title="Duplicate layer" aria-label="Duplicate layer" data-ic="dup"></button>
+        <button class="tb" id="lMerge" title="Merge down" aria-label="Merge down" data-ic="merge"></button>
+        <button class="tb" id="lRen" title="Rename" aria-label="Rename layer" data-ic="rename"></button>
+        <button class="tb" id="lClear" title="Clear layer" aria-label="Clear layer" data-ic="eraser"></button>
+        <button class="tb" id="lDel" title="Delete layer" aria-label="Delete layer" data-ic="trash"></button>
+      </div>
+    </div>
+  </aside>
+
+  <textarea id="txt" class="txted hide" aria-label="Text" spellcheck="false" autocapitalize="sentences"></textarea>
+  <div class="panel colours" id="swatches" aria-label="Colours"></div>
+  <div class="panel zoom" aria-label="Zoom">
+    <button class="tb" id="zout" title="Zoom out (−)" aria-label="Zoom out" data-ic="minus"></button>
+    <button class="pct" id="zpct" title="Fit page (0)">100%</button>
+    <button class="tb" id="zin" title="Zoom in (+)" aria-label="Zoom in" data-ic="plus"></button>
+    <button class="tb" id="helpB" title="Gestures and shortcuts" aria-label="Gestures and shortcuts" aria-expanded="false" data-ic="help"></button>
+  </div>
+  <div class="panel help hide" id="help">
+    <b>Gestures</b>Two fingers pinch to zoom and drag to move. Two-finger tap undoes, three-finger tap redoes. With a stylus, one finger moves the page and only the pen draws.
+    <b>Layers</b>Each layer has its own opacity and blend mode. Fill uses lines on every visible layer, so you can colour under line art. Merge down keeps the look of the upper layer.
+    <b>Insert</b>Images, saved stickers and shapes can be moved, resized, turned and flipped until you tap Place. Save any lasso selection as a sticker.
+    <b>Cut files</b>Outline cuts one solid shape. Colours finds 2 to 6 colours and makes one cut file per colour. Layers makes one per layer. Shadow box turns each layer into a framed papercraft sheet. Pen line follows your strokes for sketch pens.
+    <b>Keyboard and mouse</b>Ctrl+scroll zooms, Space+drag pans. <kbd>B</kbd> brush · <kbd>P</kbd> pencil · <kbd>I</kbd> ink · <kbd>E</kbd> rubber · <kbd>F</kbd> fill · <kbd>L</kbd> lasso · <kbd>T</kbd> text · <kbd>H</kbd> move · <kbd>X</kbd> mirror · <kbd>S</kbd> smart shapes · <kbd>[</kbd> <kbd>]</kbd> size · <kbd>0</kbd> fit · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo
+  </div>
+  <div class="note" id="note"></div>
+</div>
+</section>
+
+<!-- ================= SHARED ================= -->
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tact" hidden></button></div>
+<div class="shbg" id="shbg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><h2 id="shT"></h2><div id="shB"></div></div></div>
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-label="Your drawing as an image"><div class="sheet"><img id="shot" alt="Your drawing"><p style="margin-top:12px">Right-click the picture and choose Save image, or long-press it on a phone.</p><div class="row"><button class="btn" id="close">Close</button></div></div></div>
+<input type="file" id="file" accept="image/*" class="vh" tabindex="-1">
+<input type="file" id="ifile" accept="image/*" class="vh" tabindex="-1">
+<input type="file" id="rfile" accept=".json,application/json" class="vh" tabindex="-1">
+<script src="skiss.js"></script>
+</body>
+</html>
