@@ -14,8 +14,8 @@ function restore(s){const old=new Map(L.map(l=>[l.id,l]));L=s.layers.map(m=>{con
 function after(){sync();draw();dirty();layersSoon()}
 function commitObjs(l,next,added){pushUndo();l.objs=next;if(added){paintObj(l.cx,added);l.built=next}else buildLayer(l);after()}
 function commitMeta(fn){pushUndo();fn();ensureBuilt();after()}
-function doUndo(){if(cutMode)return;if(flt){flt=null;sync();draw();return}if(sel){cancelSel();return}if(textEd)commitText();if(!undo.length)return;redo.push(snapshot());restore(undo.pop());after()}
-function doRedo(){if(cutMode||sel||textEd||flt)return;if(!redo.length)return;undo.push(snapshot());restore(redo.pop());after()}
+function doUndo(){if(flt){if(flt.bg&&flt.bg.hist.length){bgUndo();return}bgEnd(false);flt=null;sync();draw();return}if(sel){cancelSel();return}if(textEd)commitText();if(!undo.length)return;redo.push(snapshot());restore(undo.pop());after();if(cutMode){cutOut=null;runCut()}}
+function doRedo(){if(sel||textEd||flt)return;if(!redo.length)return;undo.push(snapshot());restore(redo.pop());after();if(cutMode){cutOut=null;runCut()}}
 function editable(){const l=AL();if(!l.visible){toast('This layer is hidden — show it to draw on it');return null}if(l.locked){toast('This layer is locked');return null}return l}
 function compositeAll(){if(!comp||comp.width!==IW||comp.height!==IH)comp=mk(IW,IH);const c=comp.getContext('2d');c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.clearRect(0,0,IW,IH);
   for(const l of L)if(l.visible){c.globalAlpha=l.opacity/100;c.globalCompositeOperation=GCO[l.blend];c.drawImage(l.cv,0,0)}c.globalAlpha=1;c.globalCompositeOperation='source-over';return comp}
@@ -50,7 +50,7 @@ function render(){raf=0;if(!SW||!D)return;const s=view.s;
   ctx.restore();overlays();
   if(st.mirror&&!cutMode){ctx.save();ctx.strokeStyle=ACC;ctx.globalAlpha=.5;ctx.setLineDash([6,8]);ctx.lineWidth=1.2;ctx.beginPath();const ax=view.x+DW/2*s;ctx.moveTo(ax,view.y);ctx.lineTo(ax,view.y+DH*s);ctx.stroke();ctx.restore()}
   const sz=getSet().size;
-  if(hover&&sz&&!cutMode&&(sz*s>8||st.tool==='eraser')&&!pan&&!pinch&&!['text','lasso','hand','fill'].includes(st.tool)&&!photoAdjust&&!flt){ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2),0,7);ctx.strokeStyle='rgba(28,28,30,.55)';ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2)+1,0,7);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke()}}
+  if(hover&&sz&&!cutMode&&(sz*s>8||st.tool==='eraser')&&!pan&&!pinch&&!['text','lasso','hand','fill'].includes(st.tool)&&!(st.tool==='eraser'&&st.emode==='tap')&&!photoAdjust&&!flt){ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2),0,7);ctx.strokeStyle='rgba(28,28,30,.55)';ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2)+1,0,7);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke()}}
 function overlays(){const s=view.s,S=q=>({x:view.x+q.x*s,y:view.y+q.y*s});ctx.save();
   const dash=(pts,close)=>{ctx.beginPath();pts.forEach((q,i)=>{const p=S(q);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});if(close)ctx.closePath();
     ctx.setLineDash([]);ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.stroke();ctx.setLineDash([6,5]);ctx.lineWidth=1.4;ctx.strokeStyle=ACC;ctx.stroke()};
@@ -102,8 +102,8 @@ async function stickerFromSel(){if(!sel)return;const im=sel.L.img,w=im.width,h=i
 function fltHandles(o){const c={x:o.x+o.w/2,y:o.y+o.h/2},co=Math.cos(o.r||0),si=Math.sin(o.r||0),R_=q=>({x:c.x+(q.x-c.x)*co-(q.y-c.y)*si,y:c.y+(q.x-c.x)*si+(q.y-c.y)*co});
   const corners=[{x:o.x,y:o.y},{x:o.x+o.w,y:o.y},{x:o.x+o.w,y:o.y+o.h},{x:o.x,y:o.y+o.h}].map(R_),top=R_({x:c.x,y:o.y}),ux=top.x-c.x,uy=top.y-c.y,ul=Math.hypot(ux,uy)||1;
   return{c,corners,br:corners[2],top,rot:{x:top.x+ux/ul*34/view.s,y:top.y+uy/ul*34/view.s}}}
-function startFloat(o){commitText();commitSel();flt={o};$('note').textContent='';sync();draw()}
-function commitFloat(){if(!flt)return;const o=flt.o;flt=null;fltDrag=null;const l=editable();if(!l){sync();draw();return}
+function startFloat(o){commitText();commitSel();flt={o,label:$('fName').textContent};$('note').textContent='';sync();draw()}
+function commitFloat(){if(!flt)return;bgEnd(true);const o=flt.o;flt=null;fltDrag=null;const l=editable();if(!l){sync();draw();return}
   for(const k of ['x','y','w','h'])o[k]=r1(o[k]);o.r=Math.round((o.r||0)*1e4)/1e4;commitObjs(l,l.objs.concat([o]),o)}
 async function loadAsset(id,src){if(assetImgs.has(id))return assetImgs.get(id);const im=new Image();await new Promise(r=>{im.onload=r;im.onerror=r;im.src=src});if(im.naturalWidth)assetImgs.set(id,im);return im}
 async function insertImageFile(f){if(!f||!/^image\//.test(f.type)||!D)return;
@@ -115,3 +115,17 @@ async function placeAsset(id,src,w,h,label,nat){D.assets=D.assets||{};D.assets[i
   const sc=nat?Math.min(1,DW*.9/w,DH*.9/h):Math.min(DW*.6/w,DH*.6/h,4);$('fName').textContent=label;startFloat({t:'img',a:id,x:(DW-w*sc)/2,y:(DH-h*sc)/2,w:w*sc,h:h*sc,r:0,flip:false,op:100})}
 function placeShape(sh){const c=st.c==='#ffffff'?'ink':st.c,z=Math.min(DW,DH)*.3;$('fName').textContent='Placing '+sh[1].toLowerCase();
   startFloat({t:'shape',d:sh[2],x:(DW-z)/2,y:(DH-z)/2,w:z,h:z,r:0,flip:false,c,op:100})}
+
+/* ---------- remove background while placing a picture ---------- */
+function bgBegin(){const o=flt.o,im=assetImgs.get(o.a);if(o.t!=='img'||!im)return false;const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+  const c=bgCopy(im,w,h),tid='bg-'+newId();assetImgs.set(tid,c);flt.bg={on:true,c,tid,orig:o.a,hist:[],ops:[]};o.a=tid;return true}
+function bgSave(op){const b=flt.bg;b.hist.push(bgCopy(b.c,b.c.width,b.c.height));b.ops.push(op)}
+function bgPut(src){const b=flt.bg,x=b.c.getContext('2d');x.clearRect(0,0,b.c.width,b.c.height);x.drawImage(src,0,0)}
+function bgRunAuto(rerun){const b=flt.bg;if(rerun)bgPut(b.hist[0]);else bgSave('auto');const n=bgAuto(b.c,st.bgTol);
+  if(!n){if(!rerun){b.hist.pop();b.ops.pop()}toast('No plain background found round the edges. Tap the parts you want to remove.')}
+  else if(!rerun)toast('Background removed. Tap any leftovers to remove them too.');sync();draw()}
+function bgTapAt(p){const o=flt.o,b=flt.bg,a=-(o.r||0),dx=p.x-(o.x+o.w/2),dy=p.y-(o.y+o.h/2);let u=dx*Math.cos(a)-dy*Math.sin(a);const v=dx*Math.sin(a)+dy*Math.cos(a);if(o.flip)u=-u;
+  bgSave('tap');const n=bgTap(b.c,(u/o.w+.5)*b.c.width,(v/o.h+.5)*b.c.height,st.bgTol);if(!n){b.hist.pop();b.ops.pop();toast('Nothing left to remove there')}sync();draw()}
+function bgUndo(){const b=flt.bg;bgPut(b.hist.pop());b.ops.pop();sync();draw()}
+function bgEnd(keep){const b=flt&&flt.bg;if(!b)return;assetImgs.delete(b.tid);
+  if(keep&&b.hist.length){const id=newId();D.assets=D.assets||{};D.assets[id]=b.c.toDataURL('image/png');assetImgs.set(id,b.c);flt.o.a=id}else flt.o.a=b.orig;flt.bg=null}

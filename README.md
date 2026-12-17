@@ -4,7 +4,13 @@ Skiss is a drawing and cut-file studio for phones, tablets and computers. You dr
 
 It runs in the browser, installs to the home screen like an app, and works offline. Drawings stay on the device that made them.
 
-**Version 0.6.0 (test)**
+**Version 0.6.1 (test)**
+
+## New in 0.6.1
+
+- **Remove background (no AI).** When you place a photo or picture, tap **Remove background**. Skiss finds the plain colour round the edges and removes it in one go. Then tap any leftovers, such as the space inside a mug handle or a letter, to remove those too. **Strength** sets how different a colour can be and still go. Undo steps back one tap at a time. Tap the button again to stop removing and move the picture, then tap **Place**.
+- **Rubber › Tap colour.** Choose the Rubber, then **Tap colour**, and tap an area of colour to remove it from the current layer. This works on pictures you've already placed, fills and drawings.
+- **Fixes:** tapping a drawing's name in the gallery now opens it, and Undo and Redo now work while Cut files is open.
 
 ---
 
@@ -67,6 +73,9 @@ If you'd like testers to email feedback directly, open `skiss.js` (on GitHub, op
    - Open the DXF files in Silhouette Studio and check the size with the ruler.
 6. **Phones:** two-finger tap to undo, three-finger tap to redo, pinch to zoom.
 7. **Offline:** turn on flight mode and open Skiss. It should still work.
+8. **Remove background (new):** insert a photo of an object on a plain background, such as a mug on a table or a logo on white, and tap **Remove background**. Check the edges look clean. Tap any leftover areas, try **Strength**, and use Undo. Then tap **Place** and export a **PNG with transparent background** to check it.
+9. **Rubber › Tap colour (new):** fill a shape, choose the Rubber, switch to **Tap colour** and tap the fill. It should disappear and leave the outline. Try it on a photo you've already placed.
+10. **Fixes to confirm:** tap a drawing's *name* in the gallery to open it. Open Cut files and use Undo.
 
 ---
 
@@ -96,8 +105,8 @@ Tap **Cut files** (the scissors). Red and coloured lines on the page show exactl
 ## Releasing an update
 
 1. Change the version in **both** places so they match:
-   - `skiss.js`, near the top: `const VERSION='0.6.0';`
-   - `sw.js`: `const VERSION = 'skiss-0.6.0';`
+   - `skiss.js`, near the top: `const VERSION='0.6.1';`
+   - `sw.js`: `const VERSION = 'skiss-0.6.1';`
 2. Upload the changed files again (**Add file › Upload files**, then **Commit changes**).
 3. Within a few minutes, testers who open Skiss see "A new version of Skiss is ready" with a **Reload** button.
 
@@ -105,8 +114,10 @@ To change the code, edit the parts in `src/` and run `sh src/build.sh` to rebuil
 
 ---
 
-## Known limits in 0.6.0
+## Known limits in 0.6.1
 
+- **Remove background works by colour, not AI.** It's best on plain or evenly lit backgrounds. Busy backgrounds, or a subject the same colour as its background, need a few extra taps or a lower Strength. Spaces enclosed by the subject stay until you tap them.
+- **Remove background is offered while placing a picture.** For a picture already placed, use **Rubber › Tap colour**.
 - **Layers per device:** up to 8 on phones and other low-memory devices, and up to 16 on computers and larger tablets.
 - **The Hand text style** uses each device's own handwriting font, so it looks different on Android, iPhone and computers.
 - **Lasso moves and merges become part of the picture,** so text moved with the lasso can't be edited afterwards. Drag text with the Text tool to keep it editable.

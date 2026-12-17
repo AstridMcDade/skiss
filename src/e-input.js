@@ -46,7 +46,12 @@ stage.addEventListener('dragover',e=>e.preventDefault());stage.addEventListener(
 
 /* selection and placing bars */
 $('sFlip').onclick=flipSel;$('sDup').onclick=dupSel;$('sDel').onclick=delSel;$('sCancel').onclick=cancelSel;$('sDone').onclick=commitSel;$('sStk').onclick=stickerFromSel;
-$('fFlip').onclick=()=>{if(flt){flt.o.flip=!flt.o.flip;draw()}};$('fDel').onclick=()=>{flt=null;fltDrag=null;sync();draw()};$('fDone').onclick=commitFloat;
+$('fFlip').onclick=()=>{if(flt){flt.o.flip=!flt.o.flip;draw()}};$('fDel').onclick=()=>{bgEnd(false);flt=null;fltDrag=null;sync();draw()};
+$('fBg').onclick=()=>{if(!flt||flt.o.t!=='img')return;if(!flt.bg){if(bgBegin())bgRunAuto(false)}else flt.bg.on=!flt.bg.on;sync();draw()};
+$('fTol').oninput=e=>{st.bgTol=+e.target.value;$('fTolV').textContent=st.bgTol};
+$('fTol').onchange=()=>{savePrefs();if(flt&&flt.bg&&flt.bg.ops.length===1&&flt.bg.ops[0]==='auto')bgRunAuto(true)};
+$('eTol').oninput=e=>{st.bgTol=+e.target.value;$('eTolV').textContent=st.bgTol;savePrefs()};
+document.querySelectorAll('#segErase button').forEach(b=>b.onclick=()=>{st.emode=b.dataset.v;sync();savePrefs();draw();if(st.emode==='tap')toast('Tap an area of colour to remove it from this layer, such as a photo background')});$('fDone').onclick=commitFloat;
 $('fOp').oninput=e=>{if(flt){flt.o.op=+e.target.value;$('fOpV').textContent=flt.o.op+'%';draw()}};
 $('tDone').onclick=commitText;
 document.querySelectorAll('#segFont button').forEach(b=>b.onclick=()=>{st.font=b.dataset.v;if(textEd){textEd.o.font=st.font;positionText()}sync();savePrefs()});
@@ -89,10 +94,11 @@ function force(ev,d,dt){const B=st.tool==='brush'?BRUSHES[st.brush]:{};if(!B.pre
 function trySnap(){if(!cur||snapped||cur.t!=='free'||cur.p.length<5)return;const s=recognise(cur.p.map(a=>({x:a[0],y:a[1]})));if(!s)return;snapped={free:cur,name:s.name};delete s.name;cur=Object.assign(s,{k:cur.k,c:cur.c,sw:Math.max(2,cur.sw),op:cur.op,mx:cur.mx});draw()}
 function cancelStroke(){cur=null;pid=null;snapped=false;lastBox=null;clearTimeout(holdT);draw()}
 const toS=q=>({x:view.x+q.x*view.s,y:view.y+q.y*view.s});
-function makeFill(p){const l=editable();if(!l)return;if(p.x<0||p.y<0||p.x>DW||p.y>DH)return;
-  const src=st.fillAll?compositeAll():l.cv,pts=[p];if(st.mirror){const x2=DW-p.x;if(Math.abs(x2-p.x)>1)pts.push({x:x2,y:p.y})}
-  const parts=[];for(const q of pts){const r=floodMask(src,Math.round(q.x*RES),Math.round(q.y*RES));if(r)parts.push({X:r.X,Y:r.Y,W:r.W,H:r.H,a:rleEnc(r.A,r.W,r.H),b:rleEnc(r.B,r.W,r.H)})}
-  if(!parts.length)return;const o={t:'fillr',res:RES,parts,c:st.c,op:getSet().op};commitObjs(l,l.objs.concat([o]),o)}
+function makeFill(p,erase){const l=editable();if(!l)return;if(p.x<0||p.y<0||p.x>DW||p.y>DH)return;
+  if(erase&&l.cx.getImageData(Math.min(IW-1,Math.round(p.x*RES)),Math.min(IH-1,Math.round(p.y*RES)),1,1).data[3]<16){toast('Nothing to remove there on this layer');return}
+  const src=erase?l.cv:st.fillAll?compositeAll():l.cv,pts=[p],tol=erase?Math.round(bgT(st.bgTol)*1.6):110;if(st.mirror){const x2=DW-p.x;if(Math.abs(x2-p.x)>1)pts.push({x:x2,y:p.y})}
+  const parts=[];for(const q of pts){const r=floodMask(src,Math.round(q.x*RES),Math.round(q.y*RES),tol);if(r)parts.push({X:r.X,Y:r.Y,W:r.W,H:r.H,a:rleEnc(r.A,r.W,r.H),b:rleEnc(r.B,r.W,r.H)})}
+  if(!parts.length)return;const o=erase?{t:'fillr',erase:true,res:RES,parts,c:'#000000',op:100}:{t:'fillr',res:RES,parts,c:st.c,op:getSet().op};commitObjs(l,l.objs.concat([o]),o)}
 cv.addEventListener('pointerdown',ev=>{
   const sp=scrPt(ev);ptrs.set(ev.pointerId,{x:sp.x,y:sp.y,sx:sp.x,sy:sp.y,type:ev.pointerType});if(ev.pointerType==='pen')penSeen=true;closePops();
   if(ev.pointerType==='touch'){const n=touches().length;if(n===1)tap={t0:Date.now(),max:1,moved:false};else if(tap)tap.max=Math.max(tap.max,n)}
@@ -103,6 +109,7 @@ cv.addEventListener('pointerdown',ev=>{
   if(photoAdjust&&D&&D.ref&&!space&&ev.button!==1&&!cutMode){if(pid!==null)return;pid=ev.pointerId;capP(pid);photoDrag={p0:docPt(ev),x0:D.ref.x,y0:D.ref.y};return}
   if(flt&&!space&&ev.button!==1){if(pid!==null)return;const p=docPt(ev),h=fltHandles(flt.o);let kind=null;
     if(dist(sp,toS(h.br))<26)kind='scale';else if(dist(sp,toS(h.rot))<26)kind='rotate';else if(inPoly(p,h.corners))kind='move';
+    if(kind==='move'&&flt.bg&&flt.bg.on){bgTapAt(p);return}
     if(kind){pid=ev.pointerId;capP(pid);const o=flt.o;fltDrag={kind,p0:p,o0:{...o},c:h.c};return}
     commitFloat();return}
   if(cutMode||st.tool==='hand'||space||ev.button===1||(ev.pointerType==='touch'&&penSeen)){capP(ev.pointerId);pan={id:ev.pointerId,x:sp.x,y:sp.y,vx:view.x,vy:view.y};sync();ev.preventDefault();return}
@@ -118,6 +125,7 @@ cv.addEventListener('pointerdown',ev=>{
   if(st.tool==='text'){const p2=docPt(ev);pid=ev.pointerId;capP(pid);textDown={sp,p:p2,idx:hitText(p2)};return}
   const p=docPt(ev),s=getSet(),mx=st.mirror?DW/2:null;
   if(st.tool==='fill'){makeFill(p);return}
+  if(st.tool==='eraser'&&st.emode==='tap'){makeFill(p,true);return}
   pid=ev.pointerId;capP(pid);snapped=false;fPrev=1;lastT=ev.timeStamp;lastBox=null;
   const k=st.tool==='brush'?st.brush:'eraser',B=bOf(k),f0=ev.pointerType==='pen'&&B.press&&ev.pressure>0?.2+Math.pow(ev.pressure,GAM[st.press]||1)*1.15:1;
   cur={t:'free',k,p:[[r1(p.x),r1(p.y),f0]],c:st.c,sw:s.size,op:s.op,mx};if(B.kind)cur.seed=(Math.random()*1e9)|0;if(k==='eraser')cur.c='#000000';draw()});

@@ -95,7 +95,7 @@ async function renderGallery(){let list=[];try{list=await dbAll()}catch(e){logEr
     list.map(d=>`<article class="card" data-id="${esc(d.id)}"><button class="open" aria-label="Open ${esc(d.name)}"><img alt=""></button><div class="meta"><div><b>${esc(d.name)}</b><span>${esc(when(d.updated))} · ${(d.layers||[1]).length} layer${(d.layers||[1]).length===1?'':'s'}</span></div><button class="ib more" aria-label="Options for ${esc(d.name)}">${ic('more')}</button></div></article>`).join('');
   g.querySelectorAll('.card').forEach(el=>{const d=list.find(x=>x.id===el.dataset.id),im=el.querySelector('img');
     if(d.thumb&&/^data:image\/(jpeg|png|webp);base64,/.test(d.thumb))im.src=d.thumb;else im.remove();
-    el.querySelector('.open').onclick=()=>openDrawing(d);el.querySelector('.more').onclick=()=>cardMenu(d)});
+    el.querySelector('.open').onclick=()=>openDrawing(d);el.querySelector('.meta>div').onclick=()=>openDrawing(d);el.querySelector('.more').onclick=()=>cardMenu(d)});
   $('newB').onclick=newDrawing;
   $('foot').textContent=`Skiss ${VERSION} · ${list.length} drawing${list.length===1?'':'s'} on this device${DB.ok?'':' · storage unavailable here, drawings last until you close the page'}`}
 function newDrawing(){const shape=(k,w,h,lbl)=>`<button data-v="${k}"><i style="width:${w}px;height:${h}px"></i>${lbl}</button>`;
@@ -186,7 +186,7 @@ function brushPreview(c2,k,w,h,size,op,col){const x=c2.getContext('2d'),d=Math.m
   strokeOn(x,o,true,k==='eraser'?'#9c9ca4':null);x.filter='none';x.globalAlpha=1}
 function preview(){const t=st.tool;if(t==='brush'||t==='eraser'||t==='fill'){const s=getSet();brushPreview(bp,t==='brush'?st.brush:t,84,30,s.size,s.op,st.c)}}
 function sync(){if(!D)return;const t=st.tool,s=getSet();
-  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+  $('undo').disabled=!undo.length&&!(flt&&flt.bg&&flt.bg.hist.length);$('redo').disabled=!redo.length||!!flt;
   document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));
   const custom=!COLS.some(([c])=>c===st.c);
   document.querySelectorAll('.sw').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===st.c));
@@ -199,7 +199,9 @@ function sync(){if(!D)return;const t=st.tool,s=getSet();
   $('brush').classList.toggle('hide',topOther);$('sbar').classList.toggle('hide',!sel||cutMode);$('fbar').classList.toggle('hide',!flt||cutMode);$('pbar').classList.toggle('hide',!photoOpen||cutMode);
   $('hint').textContent=hints[t]||'';$('hint').classList.toggle('hide',!hints[t]);
   $('sizeL').classList.toggle('hide',['fill','hand','lasso'].includes(t));$('opL').classList.toggle('hide',['hand','lasso'].includes(t));
-  $('fillAll').classList.toggle('hide',t!=='fill');$('fillAll').setAttribute('aria-pressed',st.fillAll);
+  $('fillAll').classList.toggle('hide',t!=='fill');const tapE=t==='eraser'&&st.emode==='tap';
+  $('segErase').classList.toggle('hide',t!=='eraser');document.querySelectorAll('#segErase button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.emode));
+  $('eTolL').classList.toggle('hide',!tapE);$('eTol').value=st.bgTol;$('eTolV').textContent=st.bgTol;if(tapE){$('sizeL').classList.add('hide');$('opL').classList.add('hide')}$('fillAll').setAttribute('aria-pressed',st.fillAll);
   $('segFont').classList.toggle('hide',t!=='text');document.querySelectorAll('#segFont button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.font));$('tDone').classList.toggle('hide',!textEd);
   $('smart').setAttribute('aria-pressed',st.smart);$('mirror').setAttribute('aria-pressed',st.mirror);
   document.querySelectorAll('#segPage button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===D.page));
@@ -208,7 +210,9 @@ function sync(){if(!D)return;const t=st.tool,s=getSet();
   document.querySelectorAll('#bgrid button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b===st.brush));
   const R0=D.ref;$('photoT').textContent='Reference';$('photo').setAttribute('aria-pressed',!!photoOpen);$('pAdj').setAttribute('aria-pressed',photoAdjust);$('trDet').value=st.trDet||5;$('trDetV').textContent=st.trDet||5;
   if(R0){$('refOp').value=R0.op;$('refV').textContent=Math.round(R0.op)+'%';document.querySelectorAll('#segRef button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===R0.mode))}
-  if(flt){$('fOp').value=flt.o.op??100;$('fOpV').textContent=(flt.o.op??100)+'%'}
+  if(flt){$('fOp').value=flt.o.op??100;$('fOpV').textContent=(flt.o.op??100)+'%';const bon=!!(flt.bg&&flt.bg.on);
+    $('fBg').classList.toggle('hide',flt.o.t!=='img');$('fbar').classList.toggle('bgon',bon);$('fBg').setAttribute('aria-pressed',bon);$('fTolL').classList.toggle('hide',!bon);$('fTol').value=st.bgTol;$('fTolV').textContent=st.bgTol;
+    $('fName').textContent=bon?'Tap leftovers to remove them':(flt.label||'Placing')}
   const lp=st.lpOpen&&!cutMode;$('layersP').classList.toggle('hide',!lp);stage.classList.toggle('lp',lp);$('layersB').setAttribute('aria-pressed',lp);
   for(const id of ['tools','swatches'])$(id).classList.toggle('hide',cutMode);
   $('cutp').classList.toggle('hide',!cutMode);$('cutB').setAttribute('aria-pressed',cutMode);if(cutMode)syncCut();

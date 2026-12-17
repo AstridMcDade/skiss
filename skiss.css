@@ -196,3 +196,12 @@ kbd{font:inherit;font-weight:600;background:var(--soft);border-radius:4px;paddin
 .ov.on{display:grid}
 .ov .sheet img{display:block;max-width:100%;max-height:60vh;border-radius:6px;border:1px solid var(--line);margin:0 auto;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px}
 @media(max-width:600px){.shbg{place-items:end center;padding:0}.sheet{border-radius:14px 14px 0 0;padding-bottom:calc(18px + var(--sab));width:100%}}
+
+.card .meta>div{cursor:pointer}
+.sm{display:none}
+#fbar.bgon #fOpL{display:none}
+@media(max-width:760px){
+ #fbar #fName,#fbar .lbl,#fbar .sl b{display:none}
+ #fbar .lg{display:none}#fbar .sm{display:inline}
+ #fbar{gap:6px}
+}

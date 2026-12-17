@@ -1,6 +1,6 @@
 'use strict';
 /* ===== Settings you may want to change ===== */
-const VERSION='0.6.0';           // also change VERSION in sw.js when you release an update
+const VERSION='0.6.1';           // also change VERSION in sw.js when you release an update
 const FEEDBACK_EMAIL='';         // put your email address here so testers can email feedback, e.g. 'you@example.com'
 
 const $=id=>document.getElementById(id);
@@ -73,7 +73,7 @@ const GCO=Object.fromEntries(BLENDS.map(b=>[b[0],b[2]]));
 
 /* ---------- state ---------- */
 const st={tool:'brush',brush:'pencil',c:'ink',set:{eraser:{size:30,op:100},fill:{size:0,op:100},text:{size:48,op:100},lasso:{size:0,op:100},hand:{size:0,op:100}},bset:{},
-  smart:false,mirror:false,refOp:35,font:'sans',trDet:5,press:'normal',fillAll:true,lpOpen:!LOWMEM};
+  smart:false,mirror:false,refOp:35,font:'sans',trDet:5,press:'normal',fillAll:true,lpOpen:!LOWMEM,emode:'brush',bgTol:5};
 for(const k in BRUSHES)st.bset[k]={size:BRUSHES[k].size,op:BRUSHES[k].op};
 const cut={mode:'outline',src:'drawing',thrD:200,thrP:128,smooth:2,speck:2,holes:true,w:20,n:3,layout:'stacked',overlap:5,frame:8,reg:true,show:-1};
 let D=null,L=[],act=null,undo=[],redo=[],cur=null,snapped=false,holdT=0,DW=1600,DH=1200,IW=3200,IH=2400,SW=0,SH=0,dpr=1,hover=null,lastBox=null,saveT=0,refImg=null,refC=null;
@@ -88,10 +88,10 @@ const getSet=()=>st.tool==='brush'?st.bset[st.brush]:st.set[st.tool];
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 (()=>{const p=lsGet('skiss.prefs6',null);if(!p)return;
-  for(const k of ['tool','brush','c','smart','mirror','refOp','font','trDet','press','fillAll','lpOpen'])if(p[k]!==undefined)st[k]=p[k];
+  for(const k of ['tool','brush','c','smart','mirror','refOp','font','trDet','press','fillAll','lpOpen','emode','bgTol'])if(p[k]!==undefined)st[k]=p[k];
   if(p.set)for(const k in st.set)Object.assign(st.set[k],p.set[k]||{});if(p.bset)for(const k in st.bset)Object.assign(st.bset[k],p.bset[k]||{});
   if(p.cut)Object.assign(cut,p.cut);cut.show=-1;if(!TOOLS.some(t=>t[0]===st.tool))st.tool='brush';if(!BRUSHES[st.brush])st.brush='pencil'})();
-const savePrefs=()=>lsSet('skiss.prefs6',{tool:st.tool,brush:st.brush,c:st.c,set:st.set,bset:st.bset,smart:st.smart,mirror:st.mirror,refOp:st.refOp,font:st.font,trDet:st.trDet,press:st.press,fillAll:st.fillAll,lpOpen:st.lpOpen,cut});
+const savePrefs=()=>lsSet('skiss.prefs6',{tool:st.tool,brush:st.brush,c:st.c,set:st.set,bset:st.bset,smart:st.smart,mirror:st.mirror,refOp:st.refOp,font:st.font,trDet:st.trDet,press:st.press,fillAll:st.fillAll,lpOpen:st.lpOpen,emode:st.emode,bgTol:st.bgTol,cut});
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const when=t=>{try{return new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t)}catch(e){return new Date(t).toLocaleString()}};
 const r1=v=>Math.round(v*10)/10;

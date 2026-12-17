@@ -81,9 +81,9 @@ function paintNested(tc,o,depth){if(depth>4)return;let t=nestPool[depth];if(!t||
   tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalAlpha=(o.op??100)/100;tc.globalCompositeOperation=GCO[o.blend]||'source-over';tc.drawImage(t,0,0);tc.restore()}
 
 /* fills: the filled area is recorded when you tap, so undo and reopening give exactly the same result */
-function floodMask(src,sx,sy){const w=src.width,h=src.height;if(sx<0||sy<0||sx>=w||sy>=h)return null;
+function floodMask(src,sx,sy,tol=110){const w=src.width,h=src.height;if(sx<0||sy<0||sx>=w||sy>=h)return null;
   const d=src.getContext('2d').getImageData(0,0,w,h).data,j0=(sy*w+sx)*4,r0=d[j0],g0=d[j0+1],b0=d[j0+2],a0=d[j0+3];
-  const same=i=>{const j=i*4;return Math.abs(d[j]-r0)+Math.abs(d[j+1]-g0)+Math.abs(d[j+2]-b0)+2*Math.abs(d[j+3]-a0)<=110};
+  const same=i=>{const j=i*4;return Math.abs(d[j]-r0)+Math.abs(d[j+1]-g0)+Math.abs(d[j+2]-b0)+2*Math.abs(d[j+3]-a0)<=tol};
   const m=new Uint8Array(w*h),stack=[sx,sy];let bx0=sx,bx1=sx,by0=sy,by1=sy;
   while(stack.length){const yy=stack.pop();let xx=stack.pop(),i=yy*w+xx;if(m[i])continue;
     while(xx>0&&!m[i-1]&&same(i-1)){xx--;i--}
@@ -104,8 +104,12 @@ function rleCanvas(rows,W,H,rgb){const c=mk(W,H),x=c.getContext('2d'),id=x.creat
   rows.forEach((r,y)=>{for(let i=0;i<r.length;i+=2){let j=(y*W+r[i])*4;for(let n=0;n<r[i+1];n++,j+=4){d[j]=rgb[0];d[j+1]=rgb[1];d[j+2]=rgb[2];d[j+3]=255}}});x.putImageData(id,0,0);return c}
 function blitParts(tc,parts,op,sc){tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalAlpha=op/100;tc.imageSmoothingQuality='high';
   for(const f of parts){tc.globalCompositeOperation='source-over';tc.drawImage(f.a,f.X*sc,f.Y*sc,f.W*sc,f.H*sc);tc.globalCompositeOperation='destination-over';tc.drawImage(f.b,f.X*sc,f.Y*sc,f.W*sc,f.H*sc)}tc.restore()}
-function paintFillR(tc,o){let parts=frCache.get(o);if(!parts){const rgb=rgbOf(o.c);parts=(o.parts||[]).map(p=>({X:p.X,Y:p.Y,W:p.W,H:p.H,a:rleCanvas(p.a,p.W,p.H,rgb),b:rleCanvas(p.b,p.W,p.H,rgb)}));frCache.set(o,parts)}
+function paintFillR(tc,o){let parts=frCache.get(o);if(!parts){const rgb=o.erase?[0,0,0]:rgbOf(o.c);parts=(o.parts||[]).map(p=>({X:p.X,Y:p.Y,W:p.W,H:p.H,a:rleCanvas(p.a,p.W,p.H,rgb),b:rleCanvas(p.b,p.W,p.H,rgb)}));frCache.set(o,parts)}
+  if(o.erase){eraseParts(tc,parts,RES/(o.res||RES));return}
   blitParts(tc,parts,o.op,RES/(o.res||RES))}
+/* rubber in "Tap colour" mode: the tapped area goes fully, its 2-pixel rim goes half way, which softens photo edges */
+function eraseParts(tc,parts,sc){tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalCompositeOperation='destination-out';tc.imageSmoothingQuality='high';
+  for(const f of parts){tc.globalAlpha=1;tc.drawImage(f.a,f.X*sc,f.Y*sc,f.W*sc,f.H*sc);tc.globalAlpha=.5;tc.drawImage(f.b,f.X*sc,f.Y*sc,f.W*sc,f.H*sc)}tc.restore()}
 function legacyFill(tc,o){let e=fillCache.get(o);if(!e){e=[];const rgb=rgbOf(o.c);
     for(const [x,y] of [[o.x,o.y]].concat(o.mx!=null&&Math.abs(o.mx-o.x)>1?[[2*o.mx-o.x,o.y]]:[])){const r=floodMask(tc.canvas,Math.round(x*RES),Math.round(y*RES));if(r)e.push({X:r.X,Y:r.Y,W:r.W,H:r.H,a:maskCanvas(r.A,r.W,r.H,rgb),b:maskCanvas(r.B,r.W,r.H,rgb)})}
     fillCache.set(o,e)}
@@ -142,3 +146,31 @@ const path2=d=>{let p=p2d.get(d);if(!p){p=new Path2D(d);p2d.set(d,p)}return p};
 function placeT(tc,o,raw){if(!raw)tc.setTransform(RES,0,0,RES,0,0);tc.translate(o.x+o.w/2,o.y+o.h/2);tc.rotate(o.r||0);tc.scale(o.flip?-1:1,1)}
 function paintImg(tc,o,raw){const im=assetImgs.get(o.a);if(!im)return;tc.save();placeT(tc,o,raw);tc.globalAlpha*=(o.op??100)/100;tc.imageSmoothingQuality='high';tc.drawImage(im,-o.w/2,-o.h/2,o.w,o.h);tc.restore()}
 function paintShape(tc,o,raw){tc.save();placeT(tc,o,raw);tc.scale(o.w/100,o.h/100);tc.translate(-50,-50);tc.globalAlpha*=(o.op??100)/100;tc.fillStyle=colour(o.c);tc.fill(path2(o.d));tc.restore()}
+
+/* ---------- background removal for pictures (no AI: colour matching from the edges or from a tap) ---------- */
+const bgT=k=>14+k*10;                       // strength 1..9 -> colour distance 24..104
+function bgData(c){return c.getContext('2d').getImageData(0,0,c.width,c.height)}
+function bgPalette(d,w,h){const px=[];const add=i=>{const j=i*4;if(d[j+3]>=16)px.push([d[j],d[j+1],d[j+2]])};
+  const step=Math.max(1,Math.floor((w+h)/400));for(let x=0;x<w;x+=step){add(x);add((h-1)*w+x)}for(let y=0;y<h;y+=step){add(y*w);add(y*w+w-1)}
+  if(!px.length)return[];let C=[px[0],px[Math.floor(px.length/3)],px[Math.floor(px.length*2/3)]].map(a=>a.slice());
+  for(let it=0;it<8;it++){const S=C.map(()=>[0,0,0,0]);for(const p of px){let b=0,bd=1e9;C.forEach((c,k)=>{const q=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(q<bd){bd=q;b=k}});const s=S[b];s[0]+=p[0];s[1]+=p[1];s[2]+=p[2];s[3]++}
+    C=S.map((s,k)=>s[3]?[s[0]/s[3],s[1]/s[3],s[2]/s[3]]:C[k])}
+  const n=C.map(()=>0);for(const p of px){let b=0,bd=1e9;C.forEach((c,k)=>{const q=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(q<bd){bd=q;b=k}});n[b]++}
+  return C.filter((c,k)=>n[k]>=px.length*.08)}
+function bgDistFn(d,pal){return i=>{const j=i*4;if(d[j+3]<16)return 0;let m=1e9;for(const c of pal){const q=(d[j]-c[0])**2+(d[j+1]-c[1])**2+(d[j+2]-c[2])**2;if(q<m)m=q}return Math.sqrt(m)}}
+/* grow from seeds over pixels close to the background colours, then feather a 2-pixel rim */
+function bgGrow(c,seeds,dist,T){const w=c.width,h=c.height,id=bgData(c),d=id.data,N=w*h,M=new Uint8Array(N),Q=new Int32Array(N);let qh=0,qt=0;
+  for(const i of seeds)if(!M[i]&&dist(i)<=T){M[i]=1;Q[qt++]=i}
+  while(qh<qt){const i=Q[qh++],x=i%w;
+    if(x>0&&!M[i-1]&&dist(i-1)<=T){M[i-1]=1;Q[qt++]=i-1}if(x<w-1&&!M[i+1]&&dist(i+1)<=T){M[i+1]=1;Q[qt++]=i+1}
+    if(i>=w&&!M[i-w]&&dist(i-w)<=T){M[i-w]=1;Q[qt++]=i-w}if(i<N-w&&!M[i+w]&&dist(i+w)<=T){M[i+w]=1;Q[qt++]=i+w}}
+  if(!qt)return 0;let rim=new Uint8Array(N);
+  for(let i=0;i<N;i++)if(!M[i]){const x=i%w;if((x>0&&M[i-1])||(x<w-1&&M[i+1])||(i>=w&&M[i-w])||(i<N-w&&M[i+w]))rim[i]=1}
+  for(let i=0;i<N;i++){if(M[i]){d[i*4+3]=0;continue}if(rim[i]){const k=Math.max(0,Math.min(1,(dist(i)-T)/(T*.9+8)));d[i*4+3]=Math.round(d[i*4+3]*(.35+.65*k))}}
+  c.getContext('2d').putImageData(id,0,0);return qt}
+function bgAuto(c,k){const w=c.width,h=c.height,d=bgData(c).data,pal=bgPalette(d,w,h);if(!pal.length)return 0;
+  const seeds=[];for(let x=0;x<w;x++){seeds.push(x,(h-1)*w+x)}for(let y=0;y<h;y++){seeds.push(y*w,y*w+w-1)}
+  return bgGrow(c,seeds,bgDistFn(d,pal),bgT(k))}
+function bgTap(c,x,y,k){const w=c.width,h=c.height;x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w||y>=h)return 0;
+  const d=bgData(c).data,j=(y*w+x)*4;if(d[j+3]<16)return 0;return bgGrow(c,[y*w+x],bgDistFn(d,[[d[j],d[j+1],d[j+2]]]),bgT(k))}
+function bgCopy(src,w,h){const c=mk(w,h),x=c.getContext('2d');x.drawImage(src,0,0,w,h);return c}

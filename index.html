@@ -70,6 +70,8 @@
     <button class="bpick" id="bpick" aria-expanded="false" title="Brush library"><canvas id="bp" aria-hidden="true"></canvas><span id="bname">Pencil</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
     <label class="sl" id="sizeL">Size <input type="range" id="size" min="1" max="120"><b id="sizeV"></b></label>
     <label class="sl" id="opL">Opacity <input type="range" id="op" min="5" max="100"><b id="opV"></b></label>
+    <div class="seg mini hide" id="segErase" aria-label="Rubber mode"><button data-v="brush" title="Rub out by hand">Rub</button><button data-v="tap" title="Tap an area of colour to remove it, such as a photo background">Tap colour</button></div>
+    <label class="sl hide" id="eTolL" title="How different a colour can be and still be removed">Strength <input type="range" id="eTol" min="1" max="9"><b id="eTolV"></b></label>
     <button class="pill hide" id="fillAll" title="Fill up to lines on every visible layer, not just this one">Use all layers</button>
     <div class="seg mini hide" id="segFont" aria-label="Font"><button data-v="sans">Sans</button><button data-v="serif" style="font-family:Georgia,serif">Serif</button><button data-v="hand" style="font-family:'Bradley Hand','Segoe Print','Chalkboard SE','Comic Sans MS',cursive">Hand</button><button data-v="bold" style="font-weight:800">Bold</button></div>
     <span class="hint hide" id="hint"></span>
@@ -91,7 +93,9 @@
   </div>
   <div class="panel topbar hide" id="fbar" aria-label="Placing">
     <span class="hint" id="fName">Placing image</span>
-    <label class="sl">Opacity <input type="range" id="fOp" min="5" max="100"><b id="fOpV"></b></label>
+    <label class="sl" id="fOpL" title="Opacity"><span class="lbl">Opacity</span> <input type="range" id="fOp" min="5" max="100" aria-label="Opacity"><b id="fOpV"></b></label>
+    <button class="pill hide" id="fBg" title="Remove the plain background around a photo or picture">Remove<span class="lg"> background</span><span class="sm"> bg</span></button>
+    <label class="sl hide" id="fTolL" title="How different a colour can be and still count as background"><span class="lbl">Strength</span> <input type="range" id="fTol" min="1" max="9" aria-label="Strength"><b id="fTolV"></b></label>
     <button class="tb" id="fFlip" title="Flip" aria-label="Flip" data-ic="mirror"></button>
     <button class="tb" id="fDel" title="Remove" aria-label="Remove" data-ic="trash"></button>
     <button class="pill go" id="fDone">Place</button>

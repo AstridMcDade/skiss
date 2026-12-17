@@ -2,7 +2,7 @@
 (()=>{
 'use strict';
 /* ===== Settings you may want to change ===== */
-const VERSION='0.6.0';           // also change VERSION in sw.js when you release an update
+const VERSION='0.6.1';           // also change VERSION in sw.js when you release an update
 const FEEDBACK_EMAIL='';         // put your email address here so testers can email feedback, e.g. 'you@example.com'
 
 const $=id=>document.getElementById(id);
@@ -75,7 +75,7 @@ const GCO=Object.fromEntries(BLENDS.map(b=>[b[0],b[2]]));
 
 /* ---------- state ---------- */
 const st={tool:'brush',brush:'pencil',c:'ink',set:{eraser:{size:30,op:100},fill:{size:0,op:100},text:{size:48,op:100},lasso:{size:0,op:100},hand:{size:0,op:100}},bset:{},
-  smart:false,mirror:false,refOp:35,font:'sans',trDet:5,press:'normal',fillAll:true,lpOpen:!LOWMEM};
+  smart:false,mirror:false,refOp:35,font:'sans',trDet:5,press:'normal',fillAll:true,lpOpen:!LOWMEM,emode:'brush',bgTol:5};
 for(const k in BRUSHES)st.bset[k]={size:BRUSHES[k].size,op:BRUSHES[k].op};
 const cut={mode:'outline',src:'drawing',thrD:200,thrP:128,smooth:2,speck:2,holes:true,w:20,n:3,layout:'stacked',overlap:5,frame:8,reg:true,show:-1};
 let D=null,L=[],act=null,undo=[],redo=[],cur=null,snapped=false,holdT=0,DW=1600,DH=1200,IW=3200,IH=2400,SW=0,SH=0,dpr=1,hover=null,lastBox=null,saveT=0,refImg=null,refC=null;
@@ -90,10 +90,10 @@ const getSet=()=>st.tool==='brush'?st.bset[st.brush]:st.set[st.tool];
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 (()=>{const p=lsGet('skiss.prefs6',null);if(!p)return;
-  for(const k of ['tool','brush','c','smart','mirror','refOp','font','trDet','press','fillAll','lpOpen'])if(p[k]!==undefined)st[k]=p[k];
+  for(const k of ['tool','brush','c','smart','mirror','refOp','font','trDet','press','fillAll','lpOpen','emode','bgTol'])if(p[k]!==undefined)st[k]=p[k];
   if(p.set)for(const k in st.set)Object.assign(st.set[k],p.set[k]||{});if(p.bset)for(const k in st.bset)Object.assign(st.bset[k],p.bset[k]||{});
   if(p.cut)Object.assign(cut,p.cut);cut.show=-1;if(!TOOLS.some(t=>t[0]===st.tool))st.tool='brush';if(!BRUSHES[st.brush])st.brush='pencil'})();
-const savePrefs=()=>lsSet('skiss.prefs6',{tool:st.tool,brush:st.brush,c:st.c,set:st.set,bset:st.bset,smart:st.smart,mirror:st.mirror,refOp:st.refOp,font:st.font,trDet:st.trDet,press:st.press,fillAll:st.fillAll,lpOpen:st.lpOpen,cut});
+const savePrefs=()=>lsSet('skiss.prefs6',{tool:st.tool,brush:st.brush,c:st.c,set:st.set,bset:st.bset,smart:st.smart,mirror:st.mirror,refOp:st.refOp,font:st.font,trDet:st.trDet,press:st.press,fillAll:st.fillAll,lpOpen:st.lpOpen,emode:st.emode,bgTol:st.bgTol,cut});
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const when=t=>{try{return new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t)}catch(e){return new Date(t).toLocaleString()}};
 const r1=v=>Math.round(v*10)/10;
@@ -241,9 +241,9 @@ function paintNested(tc,o,depth){if(depth>4)return;let t=nestPool[depth];if(!t||
   tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalAlpha=(o.op??100)/100;tc.globalCompositeOperation=GCO[o.blend]||'source-over';tc.drawImage(t,0,0);tc.restore()}
 
 /* fills: the filled area is recorded when you tap, so undo and reopening give exactly the same result */
-function floodMask(src,sx,sy){const w=src.width,h=src.height;if(sx<0||sy<0||sx>=w||sy>=h)return null;
+function floodMask(src,sx,sy,tol=110){const w=src.width,h=src.height;if(sx<0||sy<0||sx>=w||sy>=h)return null;
   const d=src.getContext('2d').getImageData(0,0,w,h).data,j0=(sy*w+sx)*4,r0=d[j0],g0=d[j0+1],b0=d[j0+2],a0=d[j0+3];
-  const same=i=>{const j=i*4;return Math.abs(d[j]-r0)+Math.abs(d[j+1]-g0)+Math.abs(d[j+2]-b0)+2*Math.abs(d[j+3]-a0)<=110};
+  const same=i=>{const j=i*4;return Math.abs(d[j]-r0)+Math.abs(d[j+1]-g0)+Math.abs(d[j+2]-b0)+2*Math.abs(d[j+3]-a0)<=tol};
   const m=new Uint8Array(w*h),stack=[sx,sy];let bx0=sx,bx1=sx,by0=sy,by1=sy;
   while(stack.length){const yy=stack.pop();let xx=stack.pop(),i=yy*w+xx;if(m[i])continue;
     while(xx>0&&!m[i-1]&&same(i-1)){xx--;i--}
@@ -264,8 +264,12 @@ function rleCanvas(rows,W,H,rgb){const c=mk(W,H),x=c.getContext('2d'),id=x.creat
   rows.forEach((r,y)=>{for(let i=0;i<r.length;i+=2){let j=(y*W+r[i])*4;for(let n=0;n<r[i+1];n++,j+=4){d[j]=rgb[0];d[j+1]=rgb[1];d[j+2]=rgb[2];d[j+3]=255}}});x.putImageData(id,0,0);return c}
 function blitParts(tc,parts,op,sc){tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalAlpha=op/100;tc.imageSmoothingQuality='high';
   for(const f of parts){tc.globalCompositeOperation='source-over';tc.drawImage(f.a,f.X*sc,f.Y*sc,f.W*sc,f.H*sc);tc.globalCompositeOperation='destination-over';tc.drawImage(f.b,f.X*sc,f.Y*sc,f.W*sc,f.H*sc)}tc.restore()}
-function paintFillR(tc,o){let parts=frCache.get(o);if(!parts){const rgb=rgbOf(o.c);parts=(o.parts||[]).map(p=>({X:p.X,Y:p.Y,W:p.W,H:p.H,a:rleCanvas(p.a,p.W,p.H,rgb),b:rleCanvas(p.b,p.W,p.H,rgb)}));frCache.set(o,parts)}
+function paintFillR(tc,o){let parts=frCache.get(o);if(!parts){const rgb=o.erase?[0,0,0]:rgbOf(o.c);parts=(o.parts||[]).map(p=>({X:p.X,Y:p.Y,W:p.W,H:p.H,a:rleCanvas(p.a,p.W,p.H,rgb),b:rleCanvas(p.b,p.W,p.H,rgb)}));frCache.set(o,parts)}
+  if(o.erase){eraseParts(tc,parts,RES/(o.res||RES));return}
   blitParts(tc,parts,o.op,RES/(o.res||RES))}
+/* rubber in "Tap colour" mode: the tapped area goes fully, its 2-pixel rim goes half way, which softens photo edges */
+function eraseParts(tc,parts,sc){tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalCompositeOperation='destination-out';tc.imageSmoothingQuality='high';
+  for(const f of parts){tc.globalAlpha=1;tc.drawImage(f.a,f.X*sc,f.Y*sc,f.W*sc,f.H*sc);tc.globalAlpha=.5;tc.drawImage(f.b,f.X*sc,f.Y*sc,f.W*sc,f.H*sc)}tc.restore()}
 function legacyFill(tc,o){let e=fillCache.get(o);if(!e){e=[];const rgb=rgbOf(o.c);
     for(const [x,y] of [[o.x,o.y]].concat(o.mx!=null&&Math.abs(o.mx-o.x)>1?[[2*o.mx-o.x,o.y]]:[])){const r=floodMask(tc.canvas,Math.round(x*RES),Math.round(y*RES));if(r)e.push({X:r.X,Y:r.Y,W:r.W,H:r.H,a:maskCanvas(r.A,r.W,r.H,rgb),b:maskCanvas(r.B,r.W,r.H,rgb)})}
     fillCache.set(o,e)}
@@ -303,6 +307,34 @@ function placeT(tc,o,raw){if(!raw)tc.setTransform(RES,0,0,RES,0,0);tc.translate(
 function paintImg(tc,o,raw){const im=assetImgs.get(o.a);if(!im)return;tc.save();placeT(tc,o,raw);tc.globalAlpha*=(o.op??100)/100;tc.imageSmoothingQuality='high';tc.drawImage(im,-o.w/2,-o.h/2,o.w,o.h);tc.restore()}
 function paintShape(tc,o,raw){tc.save();placeT(tc,o,raw);tc.scale(o.w/100,o.h/100);tc.translate(-50,-50);tc.globalAlpha*=(o.op??100)/100;tc.fillStyle=colour(o.c);tc.fill(path2(o.d));tc.restore()}
 
+/* ---------- background removal for pictures (no AI: colour matching from the edges or from a tap) ---------- */
+const bgT=k=>14+k*10;                       // strength 1..9 -> colour distance 24..104
+function bgData(c){return c.getContext('2d').getImageData(0,0,c.width,c.height)}
+function bgPalette(d,w,h){const px=[];const add=i=>{const j=i*4;if(d[j+3]>=16)px.push([d[j],d[j+1],d[j+2]])};
+  const step=Math.max(1,Math.floor((w+h)/400));for(let x=0;x<w;x+=step){add(x);add((h-1)*w+x)}for(let y=0;y<h;y+=step){add(y*w);add(y*w+w-1)}
+  if(!px.length)return[];let C=[px[0],px[Math.floor(px.length/3)],px[Math.floor(px.length*2/3)]].map(a=>a.slice());
+  for(let it=0;it<8;it++){const S=C.map(()=>[0,0,0,0]);for(const p of px){let b=0,bd=1e9;C.forEach((c,k)=>{const q=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(q<bd){bd=q;b=k}});const s=S[b];s[0]+=p[0];s[1]+=p[1];s[2]+=p[2];s[3]++}
+    C=S.map((s,k)=>s[3]?[s[0]/s[3],s[1]/s[3],s[2]/s[3]]:C[k])}
+  const n=C.map(()=>0);for(const p of px){let b=0,bd=1e9;C.forEach((c,k)=>{const q=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(q<bd){bd=q;b=k}});n[b]++}
+  return C.filter((c,k)=>n[k]>=px.length*.08)}
+function bgDistFn(d,pal){return i=>{const j=i*4;if(d[j+3]<16)return 0;let m=1e9;for(const c of pal){const q=(d[j]-c[0])**2+(d[j+1]-c[1])**2+(d[j+2]-c[2])**2;if(q<m)m=q}return Math.sqrt(m)}}
+/* grow from seeds over pixels close to the background colours, then feather a 2-pixel rim */
+function bgGrow(c,seeds,dist,T){const w=c.width,h=c.height,id=bgData(c),d=id.data,N=w*h,M=new Uint8Array(N),Q=new Int32Array(N);let qh=0,qt=0;
+  for(const i of seeds)if(!M[i]&&dist(i)<=T){M[i]=1;Q[qt++]=i}
+  while(qh<qt){const i=Q[qh++],x=i%w;
+    if(x>0&&!M[i-1]&&dist(i-1)<=T){M[i-1]=1;Q[qt++]=i-1}if(x<w-1&&!M[i+1]&&dist(i+1)<=T){M[i+1]=1;Q[qt++]=i+1}
+    if(i>=w&&!M[i-w]&&dist(i-w)<=T){M[i-w]=1;Q[qt++]=i-w}if(i<N-w&&!M[i+w]&&dist(i+w)<=T){M[i+w]=1;Q[qt++]=i+w}}
+  if(!qt)return 0;let rim=new Uint8Array(N);
+  for(let i=0;i<N;i++)if(!M[i]){const x=i%w;if((x>0&&M[i-1])||(x<w-1&&M[i+1])||(i>=w&&M[i-w])||(i<N-w&&M[i+w]))rim[i]=1}
+  for(let i=0;i<N;i++){if(M[i]){d[i*4+3]=0;continue}if(rim[i]){const k=Math.max(0,Math.min(1,(dist(i)-T)/(T*.9+8)));d[i*4+3]=Math.round(d[i*4+3]*(.35+.65*k))}}
+  c.getContext('2d').putImageData(id,0,0);return qt}
+function bgAuto(c,k){const w=c.width,h=c.height,d=bgData(c).data,pal=bgPalette(d,w,h);if(!pal.length)return 0;
+  const seeds=[];for(let x=0;x<w;x++){seeds.push(x,(h-1)*w+x)}for(let y=0;y<h;y++){seeds.push(y*w,y*w+w-1)}
+  return bgGrow(c,seeds,bgDistFn(d,pal),bgT(k))}
+function bgTap(c,x,y,k){const w=c.width,h=c.height;x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w||y>=h)return 0;
+  const d=bgData(c).data,j=(y*w+x)*4;if(d[j+3]<16)return 0;return bgGrow(c,[y*w+x],bgDistFn(d,[[d[j],d[j+1],d[j+2]]]),bgT(k))}
+function bgCopy(src,w,h){const c=mk(w,h),x=c.getContext('2d');x.drawImage(src,0,0,w,h);return c}
+
 /* ---------- layers ---------- */
 let lseq=0;const newLid=()=>'L'+Date.now().toString(36)+(lseq++).toString(36);
 function mkLayer(m){const l={id:m.id||newLid(),name:m.name||'Layer',visible:m.visible!==false,locked:!!m.locked,opacity:m.opacity??100,blend:GCO[m.blend]?m.blend:'normal',objs:m.objs||[],cv:mk(IW,IH),built:null};l.cx=l.cv.getContext('2d');return l}
@@ -318,8 +350,8 @@ function restore(s){const old=new Map(L.map(l=>[l.id,l]));L=s.layers.map(m=>{con
 function after(){sync();draw();dirty();layersSoon()}
 function commitObjs(l,next,added){pushUndo();l.objs=next;if(added){paintObj(l.cx,added);l.built=next}else buildLayer(l);after()}
 function commitMeta(fn){pushUndo();fn();ensureBuilt();after()}
-function doUndo(){if(cutMode)return;if(flt){flt=null;sync();draw();return}if(sel){cancelSel();return}if(textEd)commitText();if(!undo.length)return;redo.push(snapshot());restore(undo.pop());after()}
-function doRedo(){if(cutMode||sel||textEd||flt)return;if(!redo.length)return;undo.push(snapshot());restore(redo.pop());after()}
+function doUndo(){if(flt){if(flt.bg&&flt.bg.hist.length){bgUndo();return}bgEnd(false);flt=null;sync();draw();return}if(sel){cancelSel();return}if(textEd)commitText();if(!undo.length)return;redo.push(snapshot());restore(undo.pop());after();if(cutMode){cutOut=null;runCut()}}
+function doRedo(){if(sel||textEd||flt)return;if(!redo.length)return;undo.push(snapshot());restore(redo.pop());after();if(cutMode){cutOut=null;runCut()}}
 function editable(){const l=AL();if(!l.visible){toast('This layer is hidden — show it to draw on it');return null}if(l.locked){toast('This layer is locked');return null}return l}
 function compositeAll(){if(!comp||comp.width!==IW||comp.height!==IH)comp=mk(IW,IH);const c=comp.getContext('2d');c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.clearRect(0,0,IW,IH);
   for(const l of L)if(l.visible){c.globalAlpha=l.opacity/100;c.globalCompositeOperation=GCO[l.blend];c.drawImage(l.cv,0,0)}c.globalAlpha=1;c.globalCompositeOperation='source-over';return comp}
@@ -354,7 +386,7 @@ function render(){raf=0;if(!SW||!D)return;const s=view.s;
   ctx.restore();overlays();
   if(st.mirror&&!cutMode){ctx.save();ctx.strokeStyle=ACC;ctx.globalAlpha=.5;ctx.setLineDash([6,8]);ctx.lineWidth=1.2;ctx.beginPath();const ax=view.x+DW/2*s;ctx.moveTo(ax,view.y);ctx.lineTo(ax,view.y+DH*s);ctx.stroke();ctx.restore()}
   const sz=getSet().size;
-  if(hover&&sz&&!cutMode&&(sz*s>8||st.tool==='eraser')&&!pan&&!pinch&&!['text','lasso','hand','fill'].includes(st.tool)&&!photoAdjust&&!flt){ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2),0,7);ctx.strokeStyle='rgba(28,28,30,.55)';ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2)+1,0,7);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke()}}
+  if(hover&&sz&&!cutMode&&(sz*s>8||st.tool==='eraser')&&!pan&&!pinch&&!['text','lasso','hand','fill'].includes(st.tool)&&!(st.tool==='eraser'&&st.emode==='tap')&&!photoAdjust&&!flt){ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2),0,7);ctx.strokeStyle='rgba(28,28,30,.55)';ctx.lineWidth=1;ctx.stroke();ctx.beginPath();ctx.arc(hover.x,hover.y,Math.max(2,sz*s/2)+1,0,7);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.stroke()}}
 function overlays(){const s=view.s,S=q=>({x:view.x+q.x*s,y:view.y+q.y*s});ctx.save();
   const dash=(pts,close)=>{ctx.beginPath();pts.forEach((q,i)=>{const p=S(q);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)});if(close)ctx.closePath();
     ctx.setLineDash([]);ctx.lineWidth=3;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.stroke();ctx.setLineDash([6,5]);ctx.lineWidth=1.4;ctx.strokeStyle=ACC;ctx.stroke()};
@@ -406,8 +438,8 @@ async function stickerFromSel(){if(!sel)return;const im=sel.L.img,w=im.width,h=i
 function fltHandles(o){const c={x:o.x+o.w/2,y:o.y+o.h/2},co=Math.cos(o.r||0),si=Math.sin(o.r||0),R_=q=>({x:c.x+(q.x-c.x)*co-(q.y-c.y)*si,y:c.y+(q.x-c.x)*si+(q.y-c.y)*co});
   const corners=[{x:o.x,y:o.y},{x:o.x+o.w,y:o.y},{x:o.x+o.w,y:o.y+o.h},{x:o.x,y:o.y+o.h}].map(R_),top=R_({x:c.x,y:o.y}),ux=top.x-c.x,uy=top.y-c.y,ul=Math.hypot(ux,uy)||1;
   return{c,corners,br:corners[2],top,rot:{x:top.x+ux/ul*34/view.s,y:top.y+uy/ul*34/view.s}}}
-function startFloat(o){commitText();commitSel();flt={o};$('note').textContent='';sync();draw()}
-function commitFloat(){if(!flt)return;const o=flt.o;flt=null;fltDrag=null;const l=editable();if(!l){sync();draw();return}
+function startFloat(o){commitText();commitSel();flt={o,label:$('fName').textContent};$('note').textContent='';sync();draw()}
+function commitFloat(){if(!flt)return;bgEnd(true);const o=flt.o;flt=null;fltDrag=null;const l=editable();if(!l){sync();draw();return}
   for(const k of ['x','y','w','h'])o[k]=r1(o[k]);o.r=Math.round((o.r||0)*1e4)/1e4;commitObjs(l,l.objs.concat([o]),o)}
 async function loadAsset(id,src){if(assetImgs.has(id))return assetImgs.get(id);const im=new Image();await new Promise(r=>{im.onload=r;im.onerror=r;im.src=src});if(im.naturalWidth)assetImgs.set(id,im);return im}
 async function insertImageFile(f){if(!f||!/^image\//.test(f.type)||!D)return;
@@ -419,6 +451,20 @@ async function placeAsset(id,src,w,h,label,nat){D.assets=D.assets||{};D.assets[i
   const sc=nat?Math.min(1,DW*.9/w,DH*.9/h):Math.min(DW*.6/w,DH*.6/h,4);$('fName').textContent=label;startFloat({t:'img',a:id,x:(DW-w*sc)/2,y:(DH-h*sc)/2,w:w*sc,h:h*sc,r:0,flip:false,op:100})}
 function placeShape(sh){const c=st.c==='#ffffff'?'ink':st.c,z=Math.min(DW,DH)*.3;$('fName').textContent='Placing '+sh[1].toLowerCase();
   startFloat({t:'shape',d:sh[2],x:(DW-z)/2,y:(DH-z)/2,w:z,h:z,r:0,flip:false,c,op:100})}
+
+/* ---------- remove background while placing a picture ---------- */
+function bgBegin(){const o=flt.o,im=assetImgs.get(o.a);if(o.t!=='img'||!im)return false;const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+  const c=bgCopy(im,w,h),tid='bg-'+newId();assetImgs.set(tid,c);flt.bg={on:true,c,tid,orig:o.a,hist:[],ops:[]};o.a=tid;return true}
+function bgSave(op){const b=flt.bg;b.hist.push(bgCopy(b.c,b.c.width,b.c.height));b.ops.push(op)}
+function bgPut(src){const b=flt.bg,x=b.c.getContext('2d');x.clearRect(0,0,b.c.width,b.c.height);x.drawImage(src,0,0)}
+function bgRunAuto(rerun){const b=flt.bg;if(rerun)bgPut(b.hist[0]);else bgSave('auto');const n=bgAuto(b.c,st.bgTol);
+  if(!n){if(!rerun){b.hist.pop();b.ops.pop()}toast('No plain background found round the edges. Tap the parts you want to remove.')}
+  else if(!rerun)toast('Background removed. Tap any leftovers to remove them too.');sync();draw()}
+function bgTapAt(p){const o=flt.o,b=flt.bg,a=-(o.r||0),dx=p.x-(o.x+o.w/2),dy=p.y-(o.y+o.h/2);let u=dx*Math.cos(a)-dy*Math.sin(a);const v=dx*Math.sin(a)+dy*Math.cos(a);if(o.flip)u=-u;
+  bgSave('tap');const n=bgTap(b.c,(u/o.w+.5)*b.c.width,(v/o.h+.5)*b.c.height,st.bgTol);if(!n){b.hist.pop();b.ops.pop();toast('Nothing left to remove there')}sync();draw()}
+function bgUndo(){const b=flt.bg;bgPut(b.hist.pop());b.ops.pop();sync();draw()}
+function bgEnd(keep){const b=flt&&flt.bg;if(!b)return;assetImgs.delete(b.tid);
+  if(keep&&b.hist.length){const id=newId();D.assets=D.assets||{};D.assets[id]=b.c.toDataURL('image/png');assetImgs.set(id,b.c);flt.o.a=id}else flt.o.a=b.orig;flt.bg=null}
 
 /* ---------- text editing ---------- */
 function hitText(p){const objs=AL().objs;for(let i=objs.length-1;i>=0;i--){const o=objs[i];if(o.t!=='text')continue;const b=textBox(o),pad=10/view.s;if(p.x>=b.x-pad&&p.x<=b.x+b.w+pad&&p.y>=b.y-pad&&p.y<=b.y+b.h+pad)return i}return -1}
@@ -516,7 +562,7 @@ async function renderGallery(){let list=[];try{list=await dbAll()}catch(e){logEr
     list.map(d=>`<article class="card" data-id="${esc(d.id)}"><button class="open" aria-label="Open ${esc(d.name)}"><img alt=""></button><div class="meta"><div><b>${esc(d.name)}</b><span>${esc(when(d.updated))} · ${(d.layers||[1]).length} layer${(d.layers||[1]).length===1?'':'s'}</span></div><button class="ib more" aria-label="Options for ${esc(d.name)}">${ic('more')}</button></div></article>`).join('');
   g.querySelectorAll('.card').forEach(el=>{const d=list.find(x=>x.id===el.dataset.id),im=el.querySelector('img');
     if(d.thumb&&/^data:image\/(jpeg|png|webp);base64,/.test(d.thumb))im.src=d.thumb;else im.remove();
-    el.querySelector('.open').onclick=()=>openDrawing(d);el.querySelector('.more').onclick=()=>cardMenu(d)});
+    el.querySelector('.open').onclick=()=>openDrawing(d);el.querySelector('.meta>div').onclick=()=>openDrawing(d);el.querySelector('.more').onclick=()=>cardMenu(d)});
   $('newB').onclick=newDrawing;
   $('foot').textContent=`Skiss ${VERSION} · ${list.length} drawing${list.length===1?'':'s'} on this device${DB.ok?'':' · storage unavailable here, drawings last until you close the page'}`}
 function newDrawing(){const shape=(k,w,h,lbl)=>`<button data-v="${k}"><i style="width:${w}px;height:${h}px"></i>${lbl}</button>`;
@@ -607,7 +653,7 @@ function brushPreview(c2,k,w,h,size,op,col){const x=c2.getContext('2d'),d=Math.m
   strokeOn(x,o,true,k==='eraser'?'#9c9ca4':null);x.filter='none';x.globalAlpha=1}
 function preview(){const t=st.tool;if(t==='brush'||t==='eraser'||t==='fill'){const s=getSet();brushPreview(bp,t==='brush'?st.brush:t,84,30,s.size,s.op,st.c)}}
 function sync(){if(!D)return;const t=st.tool,s=getSet();
-  $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+  $('undo').disabled=!undo.length&&!(flt&&flt.bg&&flt.bg.hist.length);$('redo').disabled=!redo.length||!!flt;
   document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===t));
   const custom=!COLS.some(([c])=>c===st.c);
   document.querySelectorAll('.sw').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===st.c));
@@ -620,7 +666,9 @@ function sync(){if(!D)return;const t=st.tool,s=getSet();
   $('brush').classList.toggle('hide',topOther);$('sbar').classList.toggle('hide',!sel||cutMode);$('fbar').classList.toggle('hide',!flt||cutMode);$('pbar').classList.toggle('hide',!photoOpen||cutMode);
   $('hint').textContent=hints[t]||'';$('hint').classList.toggle('hide',!hints[t]);
   $('sizeL').classList.toggle('hide',['fill','hand','lasso'].includes(t));$('opL').classList.toggle('hide',['hand','lasso'].includes(t));
-  $('fillAll').classList.toggle('hide',t!=='fill');$('fillAll').setAttribute('aria-pressed',st.fillAll);
+  $('fillAll').classList.toggle('hide',t!=='fill');const tapE=t==='eraser'&&st.emode==='tap';
+  $('segErase').classList.toggle('hide',t!=='eraser');document.querySelectorAll('#segErase button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.emode));
+  $('eTolL').classList.toggle('hide',!tapE);$('eTol').value=st.bgTol;$('eTolV').textContent=st.bgTol;if(tapE){$('sizeL').classList.add('hide');$('opL').classList.add('hide')}$('fillAll').setAttribute('aria-pressed',st.fillAll);
   $('segFont').classList.toggle('hide',t!=='text');document.querySelectorAll('#segFont button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.font));$('tDone').classList.toggle('hide',!textEd);
   $('smart').setAttribute('aria-pressed',st.smart);$('mirror').setAttribute('aria-pressed',st.mirror);
   document.querySelectorAll('#segPage button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===D.page));
@@ -629,7 +677,9 @@ function sync(){if(!D)return;const t=st.tool,s=getSet();
   document.querySelectorAll('#bgrid button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b===st.brush));
   const R0=D.ref;$('photoT').textContent='Reference';$('photo').setAttribute('aria-pressed',!!photoOpen);$('pAdj').setAttribute('aria-pressed',photoAdjust);$('trDet').value=st.trDet||5;$('trDetV').textContent=st.trDet||5;
   if(R0){$('refOp').value=R0.op;$('refV').textContent=Math.round(R0.op)+'%';document.querySelectorAll('#segRef button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===R0.mode))}
-  if(flt){$('fOp').value=flt.o.op??100;$('fOpV').textContent=(flt.o.op??100)+'%'}
+  if(flt){$('fOp').value=flt.o.op??100;$('fOpV').textContent=(flt.o.op??100)+'%';const bon=!!(flt.bg&&flt.bg.on);
+    $('fBg').classList.toggle('hide',flt.o.t!=='img');$('fbar').classList.toggle('bgon',bon);$('fBg').setAttribute('aria-pressed',bon);$('fTolL').classList.toggle('hide',!bon);$('fTol').value=st.bgTol;$('fTolV').textContent=st.bgTol;
+    $('fName').textContent=bon?'Tap leftovers to remove them':(flt.label||'Placing')}
   const lp=st.lpOpen&&!cutMode;$('layersP').classList.toggle('hide',!lp);stage.classList.toggle('lp',lp);$('layersB').setAttribute('aria-pressed',lp);
   for(const id of ['tools','swatches'])$(id).classList.toggle('hide',cutMode);
   $('cutp').classList.toggle('hide',!cutMode);$('cutB').setAttribute('aria-pressed',cutMode);if(cutMode)syncCut();
@@ -695,7 +745,12 @@ stage.addEventListener('dragover',e=>e.preventDefault());stage.addEventListener(
 
 /* selection and placing bars */
 $('sFlip').onclick=flipSel;$('sDup').onclick=dupSel;$('sDel').onclick=delSel;$('sCancel').onclick=cancelSel;$('sDone').onclick=commitSel;$('sStk').onclick=stickerFromSel;
-$('fFlip').onclick=()=>{if(flt){flt.o.flip=!flt.o.flip;draw()}};$('fDel').onclick=()=>{flt=null;fltDrag=null;sync();draw()};$('fDone').onclick=commitFloat;
+$('fFlip').onclick=()=>{if(flt){flt.o.flip=!flt.o.flip;draw()}};$('fDel').onclick=()=>{bgEnd(false);flt=null;fltDrag=null;sync();draw()};
+$('fBg').onclick=()=>{if(!flt||flt.o.t!=='img')return;if(!flt.bg){if(bgBegin())bgRunAuto(false)}else flt.bg.on=!flt.bg.on;sync();draw()};
+$('fTol').oninput=e=>{st.bgTol=+e.target.value;$('fTolV').textContent=st.bgTol};
+$('fTol').onchange=()=>{savePrefs();if(flt&&flt.bg&&flt.bg.ops.length===1&&flt.bg.ops[0]==='auto')bgRunAuto(true)};
+$('eTol').oninput=e=>{st.bgTol=+e.target.value;$('eTolV').textContent=st.bgTol;savePrefs()};
+document.querySelectorAll('#segErase button').forEach(b=>b.onclick=()=>{st.emode=b.dataset.v;sync();savePrefs();draw();if(st.emode==='tap')toast('Tap an area of colour to remove it from this layer, such as a photo background')});$('fDone').onclick=commitFloat;
 $('fOp').oninput=e=>{if(flt){flt.o.op=+e.target.value;$('fOpV').textContent=flt.o.op+'%';draw()}};
 $('tDone').onclick=commitText;
 document.querySelectorAll('#segFont button').forEach(b=>b.onclick=()=>{st.font=b.dataset.v;if(textEd){textEd.o.font=st.font;positionText()}sync();savePrefs()});
@@ -738,10 +793,11 @@ function force(ev,d,dt){const B=st.tool==='brush'?BRUSHES[st.brush]:{};if(!B.pre
 function trySnap(){if(!cur||snapped||cur.t!=='free'||cur.p.length<5)return;const s=recognise(cur.p.map(a=>({x:a[0],y:a[1]})));if(!s)return;snapped={free:cur,name:s.name};delete s.name;cur=Object.assign(s,{k:cur.k,c:cur.c,sw:Math.max(2,cur.sw),op:cur.op,mx:cur.mx});draw()}
 function cancelStroke(){cur=null;pid=null;snapped=false;lastBox=null;clearTimeout(holdT);draw()}
 const toS=q=>({x:view.x+q.x*view.s,y:view.y+q.y*view.s});
-function makeFill(p){const l=editable();if(!l)return;if(p.x<0||p.y<0||p.x>DW||p.y>DH)return;
-  const src=st.fillAll?compositeAll():l.cv,pts=[p];if(st.mirror){const x2=DW-p.x;if(Math.abs(x2-p.x)>1)pts.push({x:x2,y:p.y})}
-  const parts=[];for(const q of pts){const r=floodMask(src,Math.round(q.x*RES),Math.round(q.y*RES));if(r)parts.push({X:r.X,Y:r.Y,W:r.W,H:r.H,a:rleEnc(r.A,r.W,r.H),b:rleEnc(r.B,r.W,r.H)})}
-  if(!parts.length)return;const o={t:'fillr',res:RES,parts,c:st.c,op:getSet().op};commitObjs(l,l.objs.concat([o]),o)}
+function makeFill(p,erase){const l=editable();if(!l)return;if(p.x<0||p.y<0||p.x>DW||p.y>DH)return;
+  if(erase&&l.cx.getImageData(Math.min(IW-1,Math.round(p.x*RES)),Math.min(IH-1,Math.round(p.y*RES)),1,1).data[3]<16){toast('Nothing to remove there on this layer');return}
+  const src=erase?l.cv:st.fillAll?compositeAll():l.cv,pts=[p],tol=erase?Math.round(bgT(st.bgTol)*1.6):110;if(st.mirror){const x2=DW-p.x;if(Math.abs(x2-p.x)>1)pts.push({x:x2,y:p.y})}
+  const parts=[];for(const q of pts){const r=floodMask(src,Math.round(q.x*RES),Math.round(q.y*RES),tol);if(r)parts.push({X:r.X,Y:r.Y,W:r.W,H:r.H,a:rleEnc(r.A,r.W,r.H),b:rleEnc(r.B,r.W,r.H)})}
+  if(!parts.length)return;const o=erase?{t:'fillr',erase:true,res:RES,parts,c:'#000000',op:100}:{t:'fillr',res:RES,parts,c:st.c,op:getSet().op};commitObjs(l,l.objs.concat([o]),o)}
 cv.addEventListener('pointerdown',ev=>{
   const sp=scrPt(ev);ptrs.set(ev.pointerId,{x:sp.x,y:sp.y,sx:sp.x,sy:sp.y,type:ev.pointerType});if(ev.pointerType==='pen')penSeen=true;closePops();
   if(ev.pointerType==='touch'){const n=touches().length;if(n===1)tap={t0:Date.now(),max:1,moved:false};else if(tap)tap.max=Math.max(tap.max,n)}
@@ -752,6 +808,7 @@ cv.addEventListener('pointerdown',ev=>{
   if(photoAdjust&&D&&D.ref&&!space&&ev.button!==1&&!cutMode){if(pid!==null)return;pid=ev.pointerId;capP(pid);photoDrag={p0:docPt(ev),x0:D.ref.x,y0:D.ref.y};return}
   if(flt&&!space&&ev.button!==1){if(pid!==null)return;const p=docPt(ev),h=fltHandles(flt.o);let kind=null;
     if(dist(sp,toS(h.br))<26)kind='scale';else if(dist(sp,toS(h.rot))<26)kind='rotate';else if(inPoly(p,h.corners))kind='move';
+    if(kind==='move'&&flt.bg&&flt.bg.on){bgTapAt(p);return}
     if(kind){pid=ev.pointerId;capP(pid);const o=flt.o;fltDrag={kind,p0:p,o0:{...o},c:h.c};return}
     commitFloat();return}
   if(cutMode||st.tool==='hand'||space||ev.button===1||(ev.pointerType==='touch'&&penSeen)){capP(ev.pointerId);pan={id:ev.pointerId,x:sp.x,y:sp.y,vx:view.x,vy:view.y};sync();ev.preventDefault();return}
@@ -767,6 +824,7 @@ cv.addEventListener('pointerdown',ev=>{
   if(st.tool==='text'){const p2=docPt(ev);pid=ev.pointerId;capP(pid);textDown={sp,p:p2,idx:hitText(p2)};return}
   const p=docPt(ev),s=getSet(),mx=st.mirror?DW/2:null;
   if(st.tool==='fill'){makeFill(p);return}
+  if(st.tool==='eraser'&&st.emode==='tap'){makeFill(p,true);return}
   pid=ev.pointerId;capP(pid);snapped=false;fPrev=1;lastT=ev.timeStamp;lastBox=null;
   const k=st.tool==='brush'?st.brush:'eraser',B=bOf(k),f0=ev.pointerType==='pen'&&B.press&&ev.pressure>0?.2+Math.pow(ev.pressure,GAM[st.press]||1)*1.15:1;
   cur={t:'free',k,p:[[r1(p.x),r1(p.y),f0]],c:st.c,sw:s.size,op:s.op,mx};if(B.kind)cur.seed=(Math.random()*1e9)|0;if(k==='eraser')cur.c='#000000';draw()});
