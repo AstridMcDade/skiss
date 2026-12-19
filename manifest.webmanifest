@@ -1,13 +1,13 @@
 {
   "name": "Skiss",
   "short_name": "Skiss",
-  "description": "Drawing and cut-file studio: layers, texture brushes, and vinyl, papercraft and sketch-pen cut files.",
+  "description": "Sketch portraits, characters, animals and insects.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#1b1b1e",
-  "theme_color": "#1b1b1e",
+  "background_color": "#1f3fbf",
+  "theme_color": "#1f3fbf",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
