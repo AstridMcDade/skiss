@@ -148,7 +148,8 @@ function paintImg(tc,o,raw){const im=assetImgs.get(o.a);if(!im)return;tc.save();
 function paintShape(tc,o,raw){tc.save();placeT(tc,o,raw);tc.scale(o.w/100,o.h/100);tc.translate(-50,-50);tc.globalAlpha*=(o.op??100)/100;tc.fillStyle=colour(o.c);tc.fill(path2(o.d));tc.restore()}
 
 /* ---------- background removal for pictures (no AI: colour matching from the edges or from a tap) ---------- */
-const bgT=k=>14+k*10;                       // strength 1..9 -> colour distance 24..104
+const BGT=[6,10,16,24,34,44,54,64,74,84,94,104];
+const bgT=k=>BGT[Math.max(1,Math.min(12,k|0))-1];   // strength 1..12 -> colour distance; 1-3 separate near-black from dark backgrounds
 function bgData(c){return c.getContext('2d').getImageData(0,0,c.width,c.height)}
 function bgPalette(d,w,h){const px=[];const add=i=>{const j=i*4;if(d[j+3]>=16)px.push([d[j],d[j+1],d[j+2]])};
   const step=Math.max(1,Math.floor((w+h)/400));for(let x=0;x<w;x+=step){add(x);add((h-1)*w+x)}for(let y=0;y<h;y+=step){add(y*w);add(y*w+w-1)}

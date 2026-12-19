@@ -205,3 +205,9 @@ kbd{font:inherit;font-weight:600;background:var(--soft);border-radius:4px;paddin
  #fbar .lg{display:none}#fbar .sm{display:inline}
  #fbar{gap:6px}
 }
+
+@media(min-width:761px) and (max-width:1180px){.modes #insertB .lbl,.modes #photo .lbl{display:inline}}
+#cBc{width:34px;height:26px;padding:0;border:1px solid var(--line,#999);border-radius:6px;background:none;cursor:pointer}
+.outs .mv{border:0;background:var(--panel,#eee);border-radius:6px;width:22px;height:22px;margin-left:2px;font-size:13px;line-height:22px;padding:0;cursor:pointer;color:inherit}
+.outs .mv:hover{background:var(--accent,#2f54d4);color:#fff}
+.outs .ordh{font-size:12px;opacity:.6;align-self:center}

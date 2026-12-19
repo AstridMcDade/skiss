@@ -128,4 +128,13 @@ function bgTapAt(p){const o=flt.o,b=flt.bg,a=-(o.r||0),dx=p.x-(o.x+o.w/2),dy=p.y
   bgSave('tap');const n=bgTap(b.c,(u/o.w+.5)*b.c.width,(v/o.h+.5)*b.c.height,st.bgTol);if(!n){b.hist.pop();b.ops.pop();toast('Nothing left to remove there')}sync();draw()}
 function bgUndo(){const b=flt.bg;bgPut(b.hist.pop());b.ops.pop();sync();draw()}
 function bgEnd(keep){const b=flt&&flt.bg;if(!b)return;assetImgs.delete(b.tid);
-  if(keep&&b.hist.length){const id=newId();D.assets=D.assets||{};D.assets[id]=b.c.toDataURL('image/png');assetImgs.set(id,b.c);flt.o.a=id}else flt.o.a=b.orig;flt.bg=null}
+  if(keep&&b.hist.length){const c=bgTrim(b.c,flt.o),id=newId();D.assets=D.assets||{};D.assets[id]=c.toDataURL('image/png');assetImgs.set(id,c);flt.o.a=id}else flt.o.a=b.orig;flt.bg=null}
+/* after removing a background, cut away the empty margins and grow the picture back to a normal placing size, keeping its centre */
+function bgTrim(c,o){const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return c;const cw=x1-x0+1,ch=y1-y0+1;if(cw>w*.92&&ch>h*.92)return c;
+  const t=mk(cw,ch);t.getContext('2d').drawImage(c,x0,y0,cw,ch,0,0,cw,ch);
+  const sx=o.w/w,sy=o.h/h;let u=((x0+x1+1)/2-w/2)*sx;const v=((y0+y1+1)/2-h/2)*sy;if(o.flip)u=-u;const r=o.r||0;
+  const cx=o.x+o.w/2+u*Math.cos(r)-v*Math.sin(r),cy=o.y+o.h/2+u*Math.sin(r)+v*Math.cos(r);
+  let nw=cw*sx,nh=ch*sy;const grow=Math.min(DW*.6/nw,DH*.6/nh);if(grow>1){nw*=grow;nh*=grow}
+  o.w=nw;o.h=nh;o.x=cx-nw/2;o.y=cy-nh/2;return t}

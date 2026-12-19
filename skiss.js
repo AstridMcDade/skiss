@@ -2,7 +2,7 @@
 (()=>{
 'use strict';
 /* ===== Settings you may want to change ===== */
-const VERSION='0.6.1';           // also change VERSION in sw.js when you release an update
+const VERSION='0.6.3';           // also change VERSION in sw.js when you release an update
 const FEEDBACK_EMAIL='';         // put your email address here so testers can email feedback, e.g. 'you@example.com'
 
 const $=id=>document.getElementById(id);
@@ -75,9 +75,9 @@ const GCO=Object.fromEntries(BLENDS.map(b=>[b[0],b[2]]));
 
 /* ---------- state ---------- */
 const st={tool:'brush',brush:'pencil',c:'ink',set:{eraser:{size:30,op:100},fill:{size:0,op:100},text:{size:48,op:100},lasso:{size:0,op:100},hand:{size:0,op:100}},bset:{},
-  smart:false,mirror:false,refOp:35,font:'sans',trDet:5,press:'normal',fillAll:true,lpOpen:!LOWMEM,emode:'brush',bgTol:5};
+  smart:false,mirror:false,refOp:35,font:'sans',trDet:5,press:'normal',fillAll:true,lpOpen:!LOWMEM,emode:'brush',bgTol:8};
 for(const k in BRUSHES)st.bset[k]={size:BRUSHES[k].size,op:BRUSHES[k].op};
-const cut={mode:'outline',src:'drawing',thrD:200,thrP:128,smooth:2,speck:2,holes:true,w:20,n:3,layout:'stacked',overlap:5,frame:8,reg:true,show:-1};
+const cut={mode:'outline',src:'drawing',thrD:200,thrP:128,smooth:2,speck:2,holes:true,w:20,n:3,layout:'stacked',overlap:5,frame:8,reg:true,show:-1,border:false,bw:2,bc:'#9a9a9a',mirror:false,ord:[]};
 let D=null,L=[],act=null,undo=[],redo=[],cur=null,snapped=false,holdT=0,DW=1600,DH=1200,IW=3200,IH=2400,SW=0,SH=0,dpr=1,hover=null,lastBox=null,saveT=0,refImg=null,refC=null;
 const view={s:1,x:0,y:0};let autoFit=true;
 const ptrs=new Map();let pid=null,lastT=0,fPrev=1,pan=null,pinch=null,penSeen=false,space=false,blockTouch=false,tap=null;
@@ -90,10 +90,10 @@ const getSet=()=>st.tool==='brush'?st.bset[st.brush]:st.set[st.tool];
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 (()=>{const p=lsGet('skiss.prefs6',null);if(!p)return;
-  for(const k of ['tool','brush','c','smart','mirror','refOp','font','trDet','press','fillAll','lpOpen','emode','bgTol'])if(p[k]!==undefined)st[k]=p[k];
+  for(const k of ['tool','brush','c','smart','mirror','refOp','font','trDet','press','fillAll','lpOpen','emode'])if(p[k]!==undefined)st[k]=p[k];if(p.bgTol2!==undefined)st.bgTol=p.bgTol2;
   if(p.set)for(const k in st.set)Object.assign(st.set[k],p.set[k]||{});if(p.bset)for(const k in st.bset)Object.assign(st.bset[k],p.bset[k]||{});
   if(p.cut)Object.assign(cut,p.cut);cut.show=-1;if(!TOOLS.some(t=>t[0]===st.tool))st.tool='brush';if(!BRUSHES[st.brush])st.brush='pencil'})();
-const savePrefs=()=>lsSet('skiss.prefs6',{tool:st.tool,brush:st.brush,c:st.c,set:st.set,bset:st.bset,smart:st.smart,mirror:st.mirror,refOp:st.refOp,font:st.font,trDet:st.trDet,press:st.press,fillAll:st.fillAll,lpOpen:st.lpOpen,emode:st.emode,bgTol:st.bgTol,cut});
+const savePrefs=()=>lsSet('skiss.prefs6',{tool:st.tool,brush:st.brush,c:st.c,set:st.set,bset:st.bset,smart:st.smart,mirror:st.mirror,refOp:st.refOp,font:st.font,trDet:st.trDet,press:st.press,fillAll:st.fillAll,lpOpen:st.lpOpen,emode:st.emode,bgTol2:st.bgTol,cut});
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const when=t=>{try{return new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t)}catch(e){return new Date(t).toLocaleString()}};
 const r1=v=>Math.round(v*10)/10;
@@ -308,7 +308,8 @@ function paintImg(tc,o,raw){const im=assetImgs.get(o.a);if(!im)return;tc.save();
 function paintShape(tc,o,raw){tc.save();placeT(tc,o,raw);tc.scale(o.w/100,o.h/100);tc.translate(-50,-50);tc.globalAlpha*=(o.op??100)/100;tc.fillStyle=colour(o.c);tc.fill(path2(o.d));tc.restore()}
 
 /* ---------- background removal for pictures (no AI: colour matching from the edges or from a tap) ---------- */
-const bgT=k=>14+k*10;                       // strength 1..9 -> colour distance 24..104
+const BGT=[6,10,16,24,34,44,54,64,74,84,94,104];
+const bgT=k=>BGT[Math.max(1,Math.min(12,k|0))-1];   // strength 1..12 -> colour distance; 1-3 separate near-black from dark backgrounds
 function bgData(c){return c.getContext('2d').getImageData(0,0,c.width,c.height)}
 function bgPalette(d,w,h){const px=[];const add=i=>{const j=i*4;if(d[j+3]>=16)px.push([d[j],d[j+1],d[j+2]])};
   const step=Math.max(1,Math.floor((w+h)/400));for(let x=0;x<w;x+=step){add(x);add((h-1)*w+x)}for(let y=0;y<h;y+=step){add(y*w);add(y*w+w-1)}
@@ -464,7 +465,16 @@ function bgTapAt(p){const o=flt.o,b=flt.bg,a=-(o.r||0),dx=p.x-(o.x+o.w/2),dy=p.y
   bgSave('tap');const n=bgTap(b.c,(u/o.w+.5)*b.c.width,(v/o.h+.5)*b.c.height,st.bgTol);if(!n){b.hist.pop();b.ops.pop();toast('Nothing left to remove there')}sync();draw()}
 function bgUndo(){const b=flt.bg;bgPut(b.hist.pop());b.ops.pop();sync();draw()}
 function bgEnd(keep){const b=flt&&flt.bg;if(!b)return;assetImgs.delete(b.tid);
-  if(keep&&b.hist.length){const id=newId();D.assets=D.assets||{};D.assets[id]=b.c.toDataURL('image/png');assetImgs.set(id,b.c);flt.o.a=id}else flt.o.a=b.orig;flt.bg=null}
+  if(keep&&b.hist.length){const c=bgTrim(b.c,flt.o),id=newId();D.assets=D.assets||{};D.assets[id]=c.toDataURL('image/png');assetImgs.set(id,c);flt.o.a=id}else flt.o.a=b.orig;flt.bg=null}
+/* after removing a background, cut away the empty margins and grow the picture back to a normal placing size, keeping its centre */
+function bgTrim(c,o){const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>8){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return c;const cw=x1-x0+1,ch=y1-y0+1;if(cw>w*.92&&ch>h*.92)return c;
+  const t=mk(cw,ch);t.getContext('2d').drawImage(c,x0,y0,cw,ch,0,0,cw,ch);
+  const sx=o.w/w,sy=o.h/h;let u=((x0+x1+1)/2-w/2)*sx;const v=((y0+y1+1)/2-h/2)*sy;if(o.flip)u=-u;const r=o.r||0;
+  const cx=o.x+o.w/2+u*Math.cos(r)-v*Math.sin(r),cy=o.y+o.h/2+u*Math.sin(r)+v*Math.cos(r);
+  let nw=cw*sx,nh=ch*sy;const grow=Math.min(DW*.6/nw,DH*.6/nh);if(grow>1){nw*=grow;nh*=grow}
+  o.w=nw;o.h=nh;o.x=cx-nw/2;o.y=cy-nh/2;return t}
 
 /* ---------- text editing ---------- */
 function hitText(p){const objs=AL().objs;for(let i=objs.length-1;i>=0;i--){const o=objs[i];if(o.t!=='text')continue;const b=textBox(o),pad=10/view.s;if(p.x>=b.x-pad&&p.x<=b.x+b.w+pad&&p.y>=b.y-pad&&p.y<=b.y+b.h+pad)return i}return -1}
@@ -932,6 +942,11 @@ function dilate(m,G,r){if(r<1)return m;const {w,h}=G;let a=m;r=Math.round(r);
   const t=new Uint8Array(w*h);for(let y=0;y<h;y++){let run=-1e9;for(let x=0;x<w;x++){if(a[y*w+x])run=x;t[y*w+x]=x-run<=r?1:0}run=1e9;for(let x=w-1;x>=0;x--){if(a[y*w+x])run=x;if(run-x<=r)t[y*w+x]=1}}
   const o=new Uint8Array(w*h);for(let x=0;x<w;x++){let run=-1e9;for(let y=0;y<h;y++){if(t[y*w+x])run=y;o[y*w+x]=y-run<=r?1:0}run=1e9;for(let y=h-1;y>=0;y--){if(t[y*w+x])run=y;if(run-y<=r)o[y*w+x]=1}}
   return o}
+/* round grow by r grid pixels (chamfer distance), smoother than the square dilate for borders */
+function growRound(m,G,r){const {w,h}=G,N=w*h,d=new Float32Array(N);for(let i=0;i<N;i++)d[i]=m[i]?0:1e9;const a=1,b=1.4142;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;let v=d[i];if(x>0)v=Math.min(v,d[i-1]+a);if(y>0){v=Math.min(v,d[i-w]+a);if(x>0)v=Math.min(v,d[i-w-1]+b);if(x<w-1)v=Math.min(v,d[i-w+1]+b)}d[i]=v}
+  for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){const i=y*w+x;let v=d[i];if(x<w-1)v=Math.min(v,d[i+1]+a);if(y<h-1){v=Math.min(v,d[i+w]+a);if(x<w-1)v=Math.min(v,d[i+w+1]+b);if(x>0)v=Math.min(v,d[i+w-1]+b)}d[i]=v}
+  const o=new Uint8Array(N);for(let i=0;i<N;i++)o[i]=d[i]<=r?1:0;return o}
 function openMask(m,G,r){const inv=new Uint8Array(m.length);for(let i=0;i<m.length;i++)inv[i]=m[i]?0:1;const e=dilate(inv,G,r);for(let i=0;i<e.length;i++)e[i]=e[i]?0:1;return dilate(e,G,r)}
 function components(m,G,minPx){const {w,h}=G,lab=new Int32Array(w*h);let n=0;const st_=[];
   for(let i=0;i<w*h;i++){if(!m[i]||lab[i])continue;let size=0;st_.push(i);lab[i]=-1;
@@ -976,6 +991,10 @@ function buildCut(){const G=gridOf(),out=[],warn=[];const photo=(cut.mode==='out
   let parts=[];
   if(cut.mode==='colours'){const d=photo?gridDraw(G,drawPhoto,'#fff'):gridDraw(G,drawVisible),q=quantise(d,G,cut.n,photo);if(!q)return{out,warn:['Nothing to cut yet.']};
     parts=q.map((c,i)=>({name:`Colour ${i+1}`,col:c.col,m:c.m}));
+    if(cut.ord&&cut.ord.length){const rgbD=(a,b)=>{const p=rgbOf(a),q=rgbOf(b);return Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])};
+      const rank=c=>{let bi=-1,bd=60;cut.ord.forEach((o,i)=>{const d=rgbD(o,c);if(d<bd){bd=d;bi=i}});return bi<0?999:bi};
+      parts=parts.map((p,i)=>({p,i,r:rank(p.col)})).sort((a,b)=>a.r-b.r||a.i-b.i).map(o=>o.p)}
+    parts.forEach((p,i)=>p.name=`Colour ${i+1}`);
     const u=new Uint8Array(G.w*G.h);parts.forEach(p=>{for(let i=0;i<u.length;i++)if(p.m[i])u[i]=1});const ub=maskBox(u,G);
     if(ub&&photo){const r=Math.max(1,Math.round((.4)/(cut.w*10/(ub.x1-ub.x0+1))));parts.forEach(p=>{p.m=openMask(p.m,G,r)});parts=parts.filter(p=>maskBox(p.m,G))}}
   else{const vis=L.filter(l=>l.visible);
@@ -988,12 +1007,15 @@ function buildCut(){const G=gridOf(),out=[],warn=[];const photo=(cut.mode==='out
       const n=parts.length;out.push({...trace(p.m,`Sheet ${i+1}${i===0?' (back)':i===n-1?' (front)':''} · ${p.name}`,tints[i%tints.length])})});
     return{out,warn}}
   if(!parts.length)return{out,warn:['Nothing to cut yet. Show at least one layer with something on it.']};
-  const all=new Uint8Array(G.w*G.h);parts.forEach(p=>{for(let i=0;i<all.length;i++)if(p.m[i])all[i]=1});const bx=maskBox(all,G);
+  let all=new Uint8Array(G.w*G.h);parts.forEach(p=>{for(let i=0;i<all.length;i++)if(p.m[i])all[i]=1});let bx=maskBox(all,G);
+  if(cut.border&&bx){const cw=bx.x1-bx.x0+1,W10=cut.w*10,bw=Math.min(cut.bw,W10/4),r=bw*cw/Math.max(1,W10-2*bw);
+    const grown=growRound(all,G,r),ring=new Uint8Array(all.length);for(let i=0;i<ring.length;i++)ring[i]=grown[i]&&!all[i]?1:0;
+    parts.unshift({name:'Border',col:cut.bc,m:ring});all=grown;bx=maskBox(all,G)}
   if(cut.layout==='stacked'){for(let i=0;i<parts.length;i++){const u=new Uint8Array(G.w*G.h);for(let j=i;j<parts.length;j++){const m=parts[j].m;for(let q=0;q<u.length;q++)if(m[q])u[q]=1}parts[i].mm=u}}
   else{const mmPerPx=bx?cut.w*10/(bx.x1-bx.x0+1):1,r=(cut.overlap/10)/mmPerPx;parts.forEach((p,i)=>{p.mm=i<parts.length-1?dilate(p.m,G,r):p.m})}
   parts.forEach(p=>out.push(trace(p.mm,p.name,p.col)));return{out,warn}}
 function runCut(){if(!cutMode||!D)return;let r;try{r=buildCut()}catch(e){logErr('cut: '+e);r={out:[],warn:['Something went wrong making the cut lines.']}}
-  const prev=cutOut||[];cutOut=r.out;cutOut.forEach((o,i)=>{if(prev[i]&&prev[i].name===o.name)o.inc=prev[i].inc});$('cWarn').textContent=r.warn.join(' ');if(cut.show>=cutOut.length)cut.show=-1;renderOuts();cutInfo();draw()}
+  const prev=cutOut||[];cutOut=r.out;cutOut.forEach((o,i)=>{if(prev[i]&&prev[i].name===o.name&&prev[i].col===o.col)o.inc=prev[i].inc});$('cWarn').textContent=r.warn.join(' ');if(cut.show>=cutOut.length)cut.show=-1;renderOuts();cutInfo();draw()}
 function scheduleCut(){clearTimeout(cutT);cutT=setTimeout(runCut,150)}
 function incOuts(){return(cutOut||[]).filter(o=>o.inc&&o.paths.length)}
 function cutFrame(){if(cut.mode==='shadow')return{x:0,y:0,w:DW,h:DH};const pts=incOuts().flatMap(o=>o.paths.flatMap(p=>p.pts));return pts.length?bbox(pts):null}
@@ -1001,11 +1023,13 @@ function cutInfo(){const el=$('cInfo'),o=incOuts(),b=cutFrame();if(!o.length||!b
   const paths=o.reduce((a,x)=>a+x.paths.length,0),pts=o.reduce((a,x)=>a+x.paths.reduce((s,p)=>s+p.pts.length,0),0),hc=b.h/Math.max(b.w,1)*cut.w;
   el.textContent=`${o.length>1?o.length+' files · ':''}${paths} cut path${paths===1?'':'s'} · ${pts} points · ${cut.w} × ${hc.toFixed(1)} cm`}
 function renderOuts(){const box=$('cOuts'),multi=cutOut&&cutOut.length>1;box.classList.toggle('hide',!multi);if(!multi){box.innerHTML='';return}
-  box.innerHTML=cutOut.map((o,i)=>`<label class="chip" aria-pressed="${cut.show===i}" data-i="${i}"><input type="checkbox" ${o.inc?'checked':''} aria-label="Include ${esc(o.name)}"><i style="background:${esc(o.col)}"></i><span>${esc(o.name)}</span></label>`).join('')+
+  const mv=cut.mode==='colours'&&cutOut.filter(o=>o.name!=='Border').length>1;
+  box.innerHTML=(mv?'<span class="ordh">Bottom</span>':'')+cutOut.map((o,i)=>`<label class="chip" aria-pressed="${cut.show===i}" data-i="${i}"><input type="checkbox" ${o.inc?'checked':''} aria-label="Include ${esc(o.name)}"><i style="background:${esc(o.col)}"></i><span>${esc(o.name)}</span>${mv&&o.name!=='Border'?`<button class="mv" data-d="-1" title="Move down: lower layers run underneath the ones above" aria-label="Move ${esc(o.name)} down">↓</button><button class="mv" data-d="1" title="Move up" aria-label="Move ${esc(o.name)} up">↑</button>`:''}</label>`).join('')+(mv?'<span class="ordh">Top</span>':'')+
     `<button class="chip" id="cAll" aria-pressed="${cut.show<0}">Show all</button>`;
   box.querySelectorAll('.chip[data-i]').forEach(ch=>{const i=+ch.dataset.i;ch.querySelector('input').onchange=e=>{cutOut[i].inc=e.target.checked;cutInfo();draw()};
-    ch.onclick=e=>{if(e.target.tagName==='INPUT')return;e.preventDefault();cut.show=cut.show===i?-1:i;renderOuts();draw()}});
-  $('cAll').onclick=()=>{cut.show=-1;renderOuts();draw()}}
+    ch.querySelectorAll('.mv').forEach(bt=>bt.onclick=e=>{e.preventDefault();e.stopPropagation();moveCol(i,+bt.dataset.d)});
+    ch.onclick=e=>{if(e.target.tagName==='INPUT'||e.target.classList.contains('mv'))return;e.preventDefault();cut.show=cut.show===i?-1:i;renderOuts();draw()}});
+  $('cAll').onclick=()=>{cut.show=-1;cutOut.forEach(o=>o.inc=true);renderOuts();cutInfo();draw()}}
 function syncCut(){const m=cut.mode;document.querySelectorAll('#segCut button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===m));
   document.querySelectorAll('#cutp [data-m]').forEach(el=>el.classList.toggle('hide',!el.dataset.m.split(' ').includes(m)));
   if((m==='outline'||m==='colours')&&!(D&&D.ref))$('segSrc').classList.add('hide');
@@ -1014,7 +1038,12 @@ function syncCut(){const m=cut.mode;document.querySelectorAll('#segCut button').
   const thr=cut.src==='photo'?cut.thrP:cut.thrD;$('cThr').value=thr;$('cThrV').textContent=thr;$('cN').value=cut.n;$('cNV').textContent=cut.n;
   $('cOv').value=cut.overlap;$('cOvV').textContent=(cut.overlap/10).toFixed(1)+' mm';$('cFr').value=cut.frame;$('cFrV').textContent=cut.frame+' mm';
   $('cSm').value=cut.smooth;$('cSmV').textContent=cut.smooth;$('cSp').value=cut.speck;$('cSpV').textContent=cut.speck;$('cHoles').setAttribute('aria-pressed',cut.holes);$('cReg').setAttribute('aria-pressed',cut.reg);
+  const bo=cut.border&&['colours','layers'].includes(m);$('cBord').setAttribute('aria-pressed',cut.border);$('cBwL').classList.toggle('hide',!bo);$('cBcL').classList.toggle('hide',!bo);
+  if(document.activeElement!==$('cBw'))$('cBw').value=cut.bw;$('cBc').value=cut.bc;$('cMir').setAttribute('aria-pressed',cut.mirror);
   if(document.activeElement!==$('cW'))$('cW').value=cut.w;$('cW').previousSibling.textContent=m==='shadow'?'Sheet width ':'Width '}
+function moveCol(i,d){const cols=cutOut.filter(o=>o.name!=='Border').map(o=>o.col),k=i-(cutOut[0]&&cutOut[0].name==='Border'?1:0),j=k+d;
+  if(j<0||j>=cols.length)return;[cols[k],cols[j]]=[cols[j],cols[k]];cut.ord=cols;cut.show=-1;savePrefs();runCut();
+  toast(d<0?'Moved down. Lower colours run underneath the ones above.':'Moved up')}
 function enterCut(){if(!D)return;commitText();commitSel();commitFloat();photoOpen=false;photoAdjust=false;$('help').classList.add('hide');closePops();cutMode=true;cut.show=-1;if(cut.src==='photo'&&!D.ref)cut.src='drawing';
   stage.classList.add('cutting');sync();fit();requestAnimationFrame(fit);runCut()}
 function exitCut(){cutMode=false;cutOut=null;stage.classList.remove('cutting');sync();fit();requestAnimationFrame(fit)}
@@ -1026,13 +1055,17 @@ document.querySelectorAll('#segLay button').forEach(b=>b.onclick=()=>{cut.layout
 $('cThr').oninput=e=>{if(cut.src==='photo')cut.thrP=+e.target.value;else cut.thrD=+e.target.value;reCut()};
 $('cN').oninput=e=>{cut.n=+e.target.value;reCut()};$('cOv').oninput=e=>{cut.overlap=+e.target.value;reCut()};$('cFr').oninput=e=>{cut.frame=+e.target.value;reCut()};
 $('cSm').oninput=e=>{cut.smooth=+e.target.value;reCut()};$('cSp').oninput=e=>{cut.speck=+e.target.value;reCut()};
-$('cHoles').onclick=()=>{cut.holes=!cut.holes;reCut()};$('cReg').onclick=()=>{cut.reg=!cut.reg;sync();savePrefs()};
+$('cHoles').onclick=()=>{cut.holes=!cut.holes;reCut()};
+$('cBord').onclick=()=>{cut.border=!cut.border;reCut()};
+$('cBw').oninput=e=>{const v=parseFloat(e.target.value);if(v>=0.5&&v<=15){cut.bw=Math.round(v*10)/10;savePrefs();scheduleCut()}};
+$('cBc').oninput=e=>{cut.bc=e.target.value;savePrefs();scheduleCut()};
+$('cMir').onclick=()=>{cut.mirror=!cut.mirror;sync();savePrefs();draw();toast(cut.mirror?'Files will be mirrored for iron-on when you download them':'Files will download the right way round')};$('cReg').onclick=()=>{cut.reg=!cut.reg;sync();savePrefs()};
 $('cW').oninput=e=>{const v=parseFloat(e.target.value);if(v>0&&v<=300){cut.w=Math.round(v*10)/10;savePrefs();if(cut.mode==='shadow'||cut.layout==='side')scheduleCut();else cutInfo()}};
 
 /* writers */
 const fnum=v=>(Math.round(v*1000)/1000).toString();
 function toMM(){const b=cutFrame();if(!b)return null;const mm=cut.w*10/Math.max(b.w,1e-6),reg=cut.reg&&(cut.mode==='colours'||cut.mode==='layers')&&incOuts().length>1,off=reg?12:0,W=b.w*mm+off*2,H=b.h*mm+off*2;
-  const map=p=>({x:(p.x-b.x)*mm+off,y:(p.y-b.y)*mm+off});
+  const map=cut.mirror&&cut.mode!=='shadow'?p=>({x:W-((p.x-b.x)*mm+off),y:(p.y-b.y)*mm+off}):p=>({x:(p.x-b.x)*mm+off,y:(p.y-b.y)*mm+off});
   const marks=reg?[[2,2],[W-7,2],[2,H-7]].map(([x,y])=>({pts:[{x,y},{x:x+5,y},{x:x+5,y:y+5},{x,y:y+5}],closed:true})):[];
   return{W,H,files:incOuts().map(o=>({name:o.name,col:o.col,paths:o.paths.map(p=>({pts:p.pts.map(map),closed:p.closed})).concat(marks)}))}}
 function dxfOf(paths,H){const Lx=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1009','9','$INSUNITS','70','4','9','$MEASUREMENT','70','1','0','ENDSEC','0','SECTION','2','ENTITIES'];
@@ -1053,7 +1086,7 @@ function zipOf(files){const enc=new TextEncoder(),parts=[],cen=[],now=new Date()
   const size=cen.reduce((a,x)=>a+x.byteLength,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,size,true);e.setUint32(16,off,true);
   return new Blob([...parts,...cen,e],{type:'application/zip'})}
 function cutExport(kind){const X=toMM();if(!X||!X.files.length){toast('Nothing to cut yet');return}const base='Skiss - '+safeName(D.name),pen=cut.mode==='pen';
-  if(X.files.length===1){const f=X.files[0],name=base+(pen?' - pen lines':' - cut');
+  if(X.files.length===1){const f=X.files[0],name=base+(pen?' - pen lines':' - cut')+(cut.mirror&&cut.mode!=='shadow'?' - mirrored':'');
     if(kind==='svg')giveFile(new Blob([svgOf([{...f,col:pen?INK:'#000000'}],X.W,X.H,pen)],{type:'image/svg+xml'}),name+'.svg','image/svg+xml');
     else giveFile(new Blob([dxfOf(f.paths,X.H)],{type:'application/dxf'}),name+'.dxf','application/dxf');return}
   const n=X.files.length,label={colours:'colour layers',layers:'layers',shadow:'shadow box'}[cut.mode],zf=[];
@@ -1064,8 +1097,10 @@ function cutExport(kind){const X=toMM();if(!X||!X.files.length){toast('Nothing t
   zf.push({name:'Read me.txt',data:`Skiss ${VERSION} — ${D.name}\r\n${label}, ${n} files. Design ${fnum(cut.w)} cm wide; each file is ${fnum(X.W/10)} × ${fnum(X.H/10)} cm${X.W/10>cut.w+.01?' including registration marks':''}. All files share the same size and origin, so they line up.\r\n\r\nOrder, from the bottom (1) to the top (${n}):\r\n${order}\r\n\r\n`+
     (cut.mode==='shadow'?`Each sheet has a ${cut.frame} mm frame. Cut each sheet from card, then stack them with foam spacers between, sheet 1 at the back.\r\n`:
     `${cut.layout==='stacked'?'Stacked: each colour runs underneath the colours above it, so no gaps show. Apply from 1 upwards.':'Side by side: colours sit next to each other with a '+(cut.overlap/10).toFixed(1)+' mm overlap under the colour above.'}\r\n${X.files[0].paths.length&&cut.reg?'The small squares in the corners are registration marks: line them up on every layer, then peel them away.\r\n':''}`)+
+    (cut.border&&cut.mode!=='shadow'?`The Border layer (${fnum(cut.bw)} mm) goes down first and shows round the outside of the design.\r\n`:'')+
+    (cut.mirror&&cut.mode!=='shadow'?'These files are already mirrored for iron-on (heat-transfer) vinyl: cut them as they are, shiny side down. Do not flip them again.\r\n':'')+
     `\r\nDXF files open in the free Silhouette Studio (File > Open). SVG files need Silhouette Studio Designer Edition or higher, or Cricut Design Space.\r\n`});
-  giveFile(zipOf(zf),`${base} - ${label} (${kind.toUpperCase()}).zip`,'application/zip')}
+  giveFile(zipOf(zf),`${base} - ${label}${cut.mirror?' - mirrored':''} (${kind.toUpperCase()}).zip`,'application/zip')}
 $('cDxf').onclick=()=>cutExport('dxf');$('cSvg').onclick=()=>cutExport('svg');
 
 /* ---------- sample drawing: a beetle study in three layers ---------- */
