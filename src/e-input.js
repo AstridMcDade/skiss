@@ -1,6 +1,6 @@
 
 /* ---------- controls ---------- */
-function setTool(t){if(textEd&&t!=='text')commitText();if(sel)commitSel();if(flt)commitFloat();st.tool=t;closePops();sync();savePrefs();draw()}
+function setTool(t){if(t==='pick'&&st.tool!=='pick')st.prevTool=st.tool;if(textEd&&t!=='text')commitText();if(sel)commitSel();if(flt)commitFloat();st.tool=t;closePops();sync();savePrefs();draw()}
 function setBrush(k){st.brush=k;setTool('brush')}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 const pickColour=c=>{st.c=c;if(['eraser','hand','lasso'].includes(st.tool)&&!textEd&&!flt)setTool('brush');if(textEd){textEd.o.c=c;positionText()}if(flt&&flt.o.t==='shape'){flt.o.c=c;draw()}sync();savePrefs()};
@@ -29,6 +29,7 @@ $('backB').onclick=goHome;$('dname').onclick=()=>D&&renameSheet('Rename drawing'
 $('newTop').onclick=newDrawing;
 $('undo').onclick=doUndo;$('redo').onclick=doRedo;
 $('zin').onclick=()=>zoomAt(1.25,SW/2,SH/2);$('zout').onclick=()=>zoomAt(.8,SW/2,SH/2);$('zpct').onclick=fit;
+$('rotL').onclick=()=>turnPage(-15);$('rotR').onclick=()=>turnPage(15);$('zang').onclick=straighten;
 
 /* reference photo bar */
 $('photo').onclick=()=>{if(!D)return;commitText();commitSel();commitFloat();if(!D.ref){$('file').click();return}photoOpen=!photoOpen;photoAdjust=photoOpen;sync();draw()};
@@ -84,7 +85,7 @@ $('lBlend').onchange=e=>{const l=AL();commitMeta(()=>{l.blend=e.target.value})};
 
 /* ---------- pointer input ---------- */
 const scrPt=ev=>{const r=cv.getBoundingClientRect();return{x:ev.clientX-r.left,y:ev.clientY-r.top}};
-const docPt=ev=>{const p=scrPt(ev);return{x:(p.x-view.x)/view.s,y:(p.y-view.y)/view.s}};
+const docPt=ev=>toDocS(scrPt(ev));
 const capP=id=>{try{cv.setPointerCapture(id)}catch(err){}};
 const touches=()=>[...ptrs.values()].filter(p=>p.type==='touch');
 const GAM={light:.6,normal:1,firm:1.6};
@@ -93,7 +94,11 @@ function force(ev,d,dt){const B=st.tool==='brush'?BRUSHES[st.brush]:{};if(!B.pre
   const target=Math.max(.45,Math.min(1.2,1.2-(d*view.s/dt)*.3));fPrev=fPrev*.75+target*.25;return fPrev}
 function trySnap(){if(!cur||snapped||cur.t!=='free'||cur.p.length<5)return;const s=recognise(cur.p.map(a=>({x:a[0],y:a[1]})));if(!s)return;snapped={free:cur,name:s.name};delete s.name;cur=Object.assign(s,{k:cur.k,c:cur.c,sw:Math.max(2,cur.sw),op:cur.op,mx:cur.mx});draw()}
 function cancelStroke(){cur=null;pid=null;snapped=false;lastBox=null;clearTimeout(holdT);draw()}
-const toS=q=>({x:view.x+q.x*view.s,y:view.y+q.y*view.s});
+const toS=q=>toScr(q);
+function pickAt(p){if(p.x<0||p.y<0||p.x>DW||p.y>DH)return;const c=compositeAll(),d=c.getContext('2d').getImageData(Math.min(IW-1,Math.round(p.x*RES)),Math.min(IH-1,Math.round(p.y*RES)),1,1).data,a=d[3]/255;
+  if(a<.08){toast('Nothing drawn there. Tap on a colour.');return}const pr=rgbOf(PAPER),mix=i=>Math.round(d[i]*a+pr[i]*(1-a)),hx='#'+[0,1,2].map(i=>mix(i).toString(16).padStart(2,'0')).join('');
+  const ink=rgbOf(colour('ink')),isInk=[0,1,2].every(i=>Math.abs(mix(i)-ink[i])<6);const back=st.tool==='pick'?(st.prevTool&&st.prevTool!=='pick'?st.prevTool:'brush'):null;
+  pickColour(isInk?'ink':hx);if(back)setTool(back);toast('Colour picked: '+(isInk?'ink black':hx))}
 function makeFill(p,erase){const l=editable();if(!l)return;if(p.x<0||p.y<0||p.x>DW||p.y>DH)return;
   if(erase&&l.cx.getImageData(Math.min(IW-1,Math.round(p.x*RES)),Math.min(IH-1,Math.round(p.y*RES)),1,1).data[3]<16){toast('Nothing to remove there on this layer');return}
   const src=erase?l.cv:st.fillAll?compositeAll():l.cv,pts=[p],tol=erase?Math.round(bgT(st.bgTol)*1.6):110;if(st.mirror){const x2=DW-p.x;if(Math.abs(x2-p.x)>1)pts.push({x:x2,y:p.y})}
@@ -104,7 +109,7 @@ cv.addEventListener('pointerdown',ev=>{
   if(ev.pointerType==='touch'){const n=touches().length;if(n===1)tap={t0:Date.now(),max:1,moved:false};else if(tap)tap.max=Math.max(tap.max,n)}
   if(ev.pointerType==='touch'&&touches().length>=2){if(cur&&ptrs.get(pid)?.type==='touch')cancelStroke();pan=null;blockTouch=true;lasso=null;selDrag=null;fltDrag=null;textDown=null;photoDrag=null;
     if(textDrag){textDrag=null;skipObj=null;buildLayer(AL())}if(pid!==null&&ptrs.get(pid)?.type!=='pen')pid=null;
-    const [a,b]=touches();if(photoAdjust&&D&&D.ref){if(!photoPinch)photoPinch=startPhotoPinch(a,b)}else if(!pinch)pinch={d0:Math.hypot(a.x-b.x,a.y-b.y)||1,m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v0:{...view}};sync();draw();return}
+    const [a,b]=touches();if(photoAdjust&&D&&D.ref){if(!photoPinch)photoPinch=startPhotoPinch(a,b)}else if(!pinch){const m0={x:(a.x+b.x)/2,y:(a.y+b.y)/2};pinch={d0:Math.hypot(a.x-b.x,a.y-b.y)||1,m0,v0:{...view},q0:toDocS(m0),a0:Math.atan2(b.y-a.y,b.x-a.x),rot:false}}sync();draw();return}
   if(ev.pointerType==='touch'&&blockTouch)return;
   if(photoAdjust&&D&&D.ref&&!space&&ev.button!==1&&!cutMode){if(pid!==null)return;pid=ev.pointerId;capP(pid);photoDrag={p0:docPt(ev),x0:D.ref.x,y0:D.ref.y};return}
   if(flt&&!space&&ev.button!==1){if(pid!==null)return;const p=docPt(ev),h=fltHandles(flt.o);let kind=null;
@@ -124,6 +129,7 @@ cv.addEventListener('pointerdown',ev=>{
   if(st.tool==='lasso'){if(!editable())return;const p2=docPt(ev);pid=ev.pointerId;capP(pid);lasso=[[r1(p2.x),r1(p2.y)]];draw();return}
   if(st.tool==='text'){const p2=docPt(ev);pid=ev.pointerId;capP(pid);textDown={sp,p:p2,idx:hitText(p2)};return}
   const p=docPt(ev),s=getSet(),mx=st.mirror?DW/2:null;
+  if(st.tool==='pick'||(ev.altKey&&['brush','fill','text'].includes(st.tool))){pickAt(p);return}
   if(st.tool==='fill'){makeFill(p);return}
   if(st.tool==='eraser'&&st.emode==='tap'){makeFill(p,true);return}
   pid=ev.pointerId;capP(pid);snapped=false;fPrev=1;lastT=ev.timeStamp;lastBox=null;
@@ -134,7 +140,9 @@ cv.addEventListener('pointermove',ev=>{const sp=scrPt(ev),pr=ptrs.get(ev.pointer
   if(ev.pointerType!=='touch')hover=sp;
   if(photoPinch){const t=touches();if(t.length>=2)movePhotoPinch(t[0],t[1]);return}
   if(pinch){const t=touches();if(t.length<2)return;const [a,b]=t,d=Math.hypot(a.x-b.x,a.y-b.y),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},v=pinch.v0,ns=clampS(v.s*d/pinch.d0);
-    view.s=ns;view.x=m.x-(pinch.m0.x-v.x)/v.s*ns;view.y=m.y-(pinch.m0.y-v.y)/v.s*ns;autoFit=false;keepOn();syncZoom();draw();return}
+    const an=Math.atan2(b.y-a.y,b.x-a.x);let da=normA(an-pinch.a0);if(!pinch.rot&&Math.abs(da)>.2){pinch.rot=true;pinch.a0=an;da=0}
+    let nr=pinch.rot?normA((v.r||0)+da):(v.r||0);if(pinch.rot&&Math.abs(nr)<.05)nr=0;
+    view.s=ns;view.r=nr;view.x=v.x;view.y=v.y;placeView(pinch.q0,m);autoFit=false;keepOn();syncZoom();draw();return}
   if(pan&&ev.pointerId===pan.id){view.x=pan.vx+sp.x-pan.x;view.y=pan.vy+sp.y-pan.y;autoFit=false;keepOn();draw();return}
   if(photoDrag&&ev.pointerId===pid){const p=docPt(ev);D.ref.x=photoDrag.x0+p.x-photoDrag.p0.x;D.ref.y=photoDrag.y0+p.y-photoDrag.p0.y;draw();return}
   if(fltDrag&&ev.pointerId===pid&&flt){const p=docPt(ev),d=fltDrag,o=flt.o,o0=d.o0;
@@ -193,7 +201,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){$('ov').classList.remove('on
   if(mod&&(k==='='||k==='+'||k==='-')){e.preventDefault();zoomAt(k==='-'?.8:1.25,SW/2,SH/2);return}
   if(mod&&k==='0'){e.preventDefault();fit();return}
   if(mod||e.altKey)return;
-  const map={b:'brush',e:'eraser',f:'fill',l:'lasso',t:'text',h:'hand'};
+  if(k==='r'){turnPage(e.shiftKey?-15:15);return}
+  const map={b:'brush',e:'eraser',f:'fill',l:'lasso',t:'text',h:'hand',k:'pick'};
   if(map[k]){setTool(map[k]);return}else if(k==='p'){setBrush('pencil');return}else if(k==='i'){setBrush('ink');return}
   else if(k==='s'){$('smart').onclick();return}else if(k==='x'){$('mirror').onclick();return}
   else if(k==='='||k==='+'){zoomAt(1.25,SW/2,SH/2);return}else if(k==='-'||k==='_'){zoomAt(.8,SW/2,SH/2);return}

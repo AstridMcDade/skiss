@@ -7,7 +7,7 @@ function openText(p,idx){const l=editable();if(!l)return;if(idx==null)idx=hitTex
   textEd={idx,o:base,orig:idx>=0?l.objs[idx]:null,lid:l.id};const ta=$('txt');ta.value=base.s;ta.classList.remove('hide');positionText();sync();
   try{ta.focus({preventScroll:true})}catch(e){ta.focus()}$('note').textContent=''}
 function positionText(){if(!textEd)return;const o=textEd.o,ta=$('txt'),F=FONTS[o.font]||FONTS.sans,fs=o.size*view.s;
-  ta.style.font=`${F[0]} ${fs}px/1.2 ${F[1]}`;ta.style.left=(view.x+o.x*view.s)+'px';ta.style.top=(view.y+o.y*view.s-fs*.1)+'px';ta.style.color=colour(o.c);ta.style.opacity=o.op/100;
+  ta.style.font=`${F[0]} ${fs}px/1.2 ${F[1]}`;const tp=toScr({x:o.x,y:o.y-fs*.1/view.s});ta.style.left=tp.x+'px';ta.style.top=tp.y+'px';ta.style.transformOrigin='0 0';ta.style.transform=view.r?`rotate(${view.r}rad)`:'';ta.style.color=colour(o.c);ta.style.opacity=o.op/100;
   const b=textBox({...o,s:ta.value||' '});ta.style.width=Math.max(60,b.w*view.s+fs*.6)+'px';ta.style.height=(b.h*view.s+4)+'px'}
 function commitText(){if(!textEd)return;const e=textEd,ta=$('txt'),s=ta.value.replace(/\s+$/,''),l=L.find(x=>x.id===e.lid);textEd=null;ta.classList.add('hide');ta.blur();skipObj=null;
   if(!l){sync();draw();return}
@@ -32,7 +32,7 @@ function procRef(){if(!refImg||!D||!D.ref)return;const mode=D.ref.mode;if(mode==
   x.putImageData(id,0,0);refC=c}
 function drawRef(c){const R=D&&D.ref;if(!R||!refC||R.op<=0)return;c.save();c.translate(R.x+R.w/2,R.y+R.h/2);c.rotate(R.r);c.scale(R.flip?-1:1,1);
   c.globalAlpha=Math.min(1,R.op/100*(R.mode==='edges'?1.6:1));c.drawImage(refC,-R.w/2,-R.h/2,R.w,R.h);c.restore()}
-const docOf=t=>({x:(t.x-view.x)/view.s,y:(t.y-view.y)/view.s});
+const docOf=t=>toDocS(t);
 function startPhotoPinch(a,b){const A=docOf(a),B=docOf(b);return{d0:dist(A,B)||1,a0:Math.atan2(B.y-A.y,B.x-A.x),m0:{x:(A.x+B.x)/2,y:(A.y+B.y)/2},r0:{...D.ref}}}
 function movePhotoPinch(a,b){const P=photoPinch,A=docOf(a),B=docOf(b),f=Math.max(.05,dist(A,B)/P.d0),da=Math.atan2(B.y-A.y,B.x-A.x)-P.a0,m={x:(A.x+B.x)/2,y:(A.y+B.y)/2},r0=P.r0,
   c0={x:r0.x+r0.w/2-P.m0.x,y:r0.y+r0.h/2-P.m0.y},co=Math.cos(da),si=Math.sin(da),cx=m.x+f*(c0.x*co-c0.y*si),cy=m.y+f*(c0.x*si+c0.y*co);
@@ -194,11 +194,11 @@ function sync(){if(!D)return;const t=st.tool,s=getSet();
   $('size').max=t==='text'?200:120;$('size').value=s.size;$('sizeV').textContent=s.size;$('op').value=s.op;$('opV').textContent=s.op+'%';
   $('bname').textContent=t==='brush'?BRUSHES[st.brush].n:t==='eraser'?'Rubber':t==='fill'?'Fill':'';
   $('bpick').classList.toggle('hide',!['brush','eraser','fill'].includes(t));$('bpick').disabled=t!=='brush';
-  const hints={hand:'Drag to move around · pinch to zoom',lasso:'Draw a loop around what you want to move'};
+  const hints={hand:'Drag to move around · pinch to zoom',lasso:'Draw a loop around what you want to move',pick:'Tap the drawing to pick up a colour'};
   const topOther=!!sel||!!flt||photoOpen||cutMode;
   $('brush').classList.toggle('hide',topOther);$('sbar').classList.toggle('hide',!sel||cutMode);$('fbar').classList.toggle('hide',!flt||cutMode);$('pbar').classList.toggle('hide',!photoOpen||cutMode);
   $('hint').textContent=hints[t]||'';$('hint').classList.toggle('hide',!hints[t]);
-  $('sizeL').classList.toggle('hide',['fill','hand','lasso'].includes(t));$('opL').classList.toggle('hide',['hand','lasso'].includes(t));
+  $('sizeL').classList.toggle('hide',['fill','hand','lasso','pick'].includes(t));$('opL').classList.toggle('hide',['hand','lasso','pick'].includes(t));
   $('fillAll').classList.toggle('hide',t!=='fill');const tapE=t==='eraser'&&st.emode==='tap';
   $('segErase').classList.toggle('hide',t!=='eraser');document.querySelectorAll('#segErase button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.emode));
   $('eTolL').classList.toggle('hide',!tapE);$('eTol').value=st.bgTol;$('eTolV').textContent=st.bgTol;if(tapE){$('sizeL').classList.add('hide');$('opL').classList.add('hide')}$('fillAll').setAttribute('aria-pressed',st.fillAll);

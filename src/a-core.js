@@ -1,15 +1,15 @@
 'use strict';
 /* ===== Settings you may want to change ===== */
-const VERSION='0.6.3';           // also change VERSION in sw.js when you release an update
+const VERSION='0.6.4';           // also change VERSION in sw.js when you release an update
 const FEEDBACK_EMAIL='';         // put your email address here so testers can email feedback, e.g. 'you@example.com'
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mk=(w,h)=>{const c=document.createElement('canvas');if(w){c.width=w;c.height=h}return c};
 const cv=$('cv'),stage=$('stage'),ctx=cv.getContext('2d'),bp=$('bp'),bctx=bp.getContext('2d');
-const scr=mk(),sctx=scr.getContext('2d'),work=mk(),wctx=work.getContext('2d');
+let scr=mk(),sctx=scr.getContext('2d');const work=mk(),wctx=work.getContext('2d');
 const LOWMEM=(navigator.deviceMemory||8)<=4||Math.min(screen.width,screen.height)<700;
-const RES=LOWMEM?1.5:2,MAXL=LOWMEM?8:16;
+let RES=LOWMEM?1.5:2;const RES0=RES,MAXL=LOWMEM?8:16;let OX=0,OY=0;   // OX/OY: device-pixel offset used only while drawing a sharp close-up
 const DOCS={landscape:[1600,1200],portrait:[1200,1600],square:[1400,1400]},PAPERS=['plain','grid','dots','lines'];
 const PAPER='#ffffff',INK='#1c1c1e',RULE='#e3e0d9',ACC='#2f54d4';
 const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
@@ -18,6 +18,9 @@ const rgbOf=c=>{c=colour(c)||INK;if(c[0]==='#'){const h=c.length===4?c[1]+c[1]+c
 const hex=([r,g,b])=>'#'+[r,g,b].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
 
 const ICON={
+ pick:'<path d="M17.2 3.4a2.3 2.3 0 013.3 3.3l-2.2 2.2-3.3-3.3z"/><path d="M15.4 7.1L6.3 16.2 5 19l2.8-1.3 9.1-9.1"/><path d="M13.2 4.9l5.9 5.9"/>',
+ rotl:'<path d="M4.5 9.5A8 8 0 1112 20"/><path d="M4 4.5v5h5"/>',
+ rotr:'<path d="M19.5 9.5A8 8 0 1012 20"/><path d="M20 4.5v5h-5"/>',
  brush:'<path d="M18.5 3.5l2 2-9.2 9.2-2.6.6.6-2.6z"/><path d="M8.7 14.7c-2.4 0-3.7 1.6-3.7 3.4 0 1.3-.9 2.2-2 2.4 1.2.9 2.7 1.3 4.2 1.1 2.6-.3 4.2-2.2 3.9-4.6"/>',
  eraser:'<path d="M7 20h13"/><path d="M4.6 14.6l9.2-9.2a2 2 0 012.8 0l2.9 2.9a2 2 0 010 2.8L12 18.6a2 2 0 01-1.4.6H8.2a2 2 0 01-1.4-.6l-2.2-2.2a2 2 0 010-2.8z"/><path d="M9 10l5.5 5.5"/>',
  fill:'<path d="M5 11.5l7-7 7 7-7 7z"/><path d="M5 11.5h14"/><path d="M20.5 15.5s1.5 2 1.5 3.2a1.5 1.5 0 01-3 0c0-1.2 1.5-3.2 1.5-3.2z"/>',
@@ -65,19 +68,19 @@ const BRUSHES={
  fur:{n:'Fur',size:26,op:95,press:1,kind:'fur'},
  grass:{n:'Grass',size:44,op:95,press:1,kind:'grass'}};
 const bOf=k=>BRUSHES[k]||(k==='brush'?BRUSHES.soft:{});
-const TOOLS=[['brush','Brush','B'],['eraser','Rubber','E'],['fill','Fill','F'],['lasso','Lasso','L'],['text','Text','T'],['hand','Move','H']];
+const TOOLS=[['brush','Brush','B'],['eraser','Rubber','E'],['fill','Fill','F'],['pick','Eyedropper','K'],['lasso','Lasso','L'],['text','Text','T'],['hand','Move','H']];
 const COLS=[['ink','Ink black'],['#ffffff','White'],['#8c8a85','Warm grey'],['#f3d9c2','Skin 1'],['#e2b48d','Skin 2'],['#c48a5e','Skin 3'],['#8a5a3c','Skin 4'],['#4b2e20','Skin 5'],
  ['#6b4a2f','Umber'],['#c8452b','Vermilion'],['#d9708f','Rose'],['#d99a2b','Ochre'],['#e8cf4a','Lemon'],['#7fa36b','Sage'],['#2f6b4a','Forest'],['#2a8c8c','Teal'],['#2f54d4','Ultramarine'],['#6b4fc8','Violet']];
 const BLENDS=[['normal','Normal','source-over'],['multiply','Multiply','multiply'],['screen','Screen','screen'],['overlay','Overlay','overlay'],['darken','Darken','darken'],['lighten','Lighten','lighten'],['colour-burn','Colour burn','color-burn'],['colour-dodge','Colour dodge','color-dodge']];
 const GCO=Object.fromEntries(BLENDS.map(b=>[b[0],b[2]]));
 
 /* ---------- state ---------- */
-const st={tool:'brush',brush:'pencil',c:'ink',set:{eraser:{size:30,op:100},fill:{size:0,op:100},text:{size:48,op:100},lasso:{size:0,op:100},hand:{size:0,op:100}},bset:{},
+const st={tool:'brush',brush:'pencil',c:'ink',set:{eraser:{size:30,op:100},fill:{size:0,op:100},text:{size:48,op:100},lasso:{size:0,op:100},hand:{size:0,op:100},pick:{size:0,op:100}},bset:{},
   smart:false,mirror:false,refOp:35,font:'sans',trDet:5,press:'normal',fillAll:true,lpOpen:!LOWMEM,emode:'brush',bgTol:8};
 for(const k in BRUSHES)st.bset[k]={size:BRUSHES[k].size,op:BRUSHES[k].op};
 const cut={mode:'outline',src:'drawing',thrD:200,thrP:128,smooth:2,speck:2,holes:true,w:20,n:3,layout:'stacked',overlap:5,frame:8,reg:true,show:-1,border:false,bw:2,bc:'#9a9a9a',mirror:false,ord:[]};
 let D=null,L=[],act=null,undo=[],redo=[],cur=null,snapped=false,holdT=0,DW=1600,DH=1200,IW=3200,IH=2400,SW=0,SH=0,dpr=1,hover=null,lastBox=null,saveT=0,refImg=null,refC=null;
-const view={s:1,x:0,y:0};let autoFit=true;
+const view={s:1,x:0,y:0,r:0};let autoFit=true;
 const ptrs=new Map();let pid=null,lastT=0,fPrev=1,pan=null,pinch=null,penSeen=false,space=false,blockTouch=false,tap=null;
 let sel=null,lasso=null,selDrag=null,textEd=null,textDown=null,textDrag=null,skipObj=null,photoOpen=false,photoAdjust=false,photoDrag=null,photoPinch=null,flt=null,fltDrag=null;
 let cutMode=false,cutOut=null,cutT=0,comp=null;

@@ -54,10 +54,11 @@ function objBox(o){let x0,y0,x1,y1;
   const B=bOf(o.k),k=B.kind==='spray'?1.2:B.kind==='fur'?2.2:B.kind==='grass'?2.9:B.blur?1.7:.75,pd=o.sw*k+6;
   x0=Math.max(0,x0-pd);y0=Math.max(0,y0-pd);x1=Math.min(DW,x1+pd);y1=Math.min(DH,y1+pd);
   if(x1<=x0||y1<=y0)return null;
-  const X=Math.floor(x0*RES),Y=Math.floor(y0*RES);return{X,Y,W:Math.ceil(x1*RES)-X,H:Math.ceil(y1*RES)-Y}}
+  const X=Math.max(0,Math.floor(x0*RES)-OX),Y=Math.max(0,Math.floor(y0*RES)-OY),X1=Math.min(IW,Math.ceil(x1*RES)-OX),Y1=Math.min(IH,Math.ceil(y1*RES)-OY);
+  if(X1<=X||Y1<=Y)return null;return{X,Y,W:X1-X,H:Y1-Y}}
 function drawScr(o,done,tint){const b=objBox(o);if(!b)return null;sctx.setTransform(1,0,0,1,0,0);sctx.clearRect(b.X,b.Y,b.W,b.H);
-  sctx.setTransform(RES,0,0,RES,0,0);strokeOn(sctx,o,done,tint);
-  if(o.mx!=null){sctx.setTransform(-RES,0,0,RES,2*o.mx*RES,0);strokeOn(sctx,o,done,tint)}return b}
+  sctx.setTransform(RES,0,0,RES,-OX,-OY);strokeOn(sctx,o,done,tint);
+  if(o.mx!=null){sctx.setTransform(-RES,0,0,RES,2*o.mx*RES-OX,-OY);strokeOn(sctx,o,done,tint)}return b}
 function paintStroke(tc,o,done){const b=drawScr(o,done);if(!b)return null;
   tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalAlpha=o.op/100;
   if(o.k==='eraser')tc.globalCompositeOperation='destination-out';
@@ -103,13 +104,13 @@ function rleEnc(m,W,H){const rows=[];for(let y=0;y<H;y++){const r=[];let x=0;whi
 function rleCanvas(rows,W,H,rgb){const c=mk(W,H),x=c.getContext('2d'),id=x.createImageData(W,H),d=id.data;
   rows.forEach((r,y)=>{for(let i=0;i<r.length;i+=2){let j=(y*W+r[i])*4;for(let n=0;n<r[i+1];n++,j+=4){d[j]=rgb[0];d[j+1]=rgb[1];d[j+2]=rgb[2];d[j+3]=255}}});x.putImageData(id,0,0);return c}
 function blitParts(tc,parts,op,sc){tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalAlpha=op/100;tc.imageSmoothingQuality='high';
-  for(const f of parts){tc.globalCompositeOperation='source-over';tc.drawImage(f.a,f.X*sc,f.Y*sc,f.W*sc,f.H*sc);tc.globalCompositeOperation='destination-over';tc.drawImage(f.b,f.X*sc,f.Y*sc,f.W*sc,f.H*sc)}tc.restore()}
+  for(const f of parts){tc.globalCompositeOperation='source-over';tc.drawImage(f.a,f.X*sc-OX,f.Y*sc-OY,f.W*sc,f.H*sc);tc.globalCompositeOperation='destination-over';tc.drawImage(f.b,f.X*sc-OX,f.Y*sc-OY,f.W*sc,f.H*sc)}tc.restore()}
 function paintFillR(tc,o){let parts=frCache.get(o);if(!parts){const rgb=o.erase?[0,0,0]:rgbOf(o.c);parts=(o.parts||[]).map(p=>({X:p.X,Y:p.Y,W:p.W,H:p.H,a:rleCanvas(p.a,p.W,p.H,rgb),b:rleCanvas(p.b,p.W,p.H,rgb)}));frCache.set(o,parts)}
   if(o.erase){eraseParts(tc,parts,RES/(o.res||RES));return}
   blitParts(tc,parts,o.op,RES/(o.res||RES))}
 /* rubber in "Tap colour" mode: the tapped area goes fully, its 2-pixel rim goes half way, which softens photo edges */
 function eraseParts(tc,parts,sc){tc.save();tc.setTransform(1,0,0,1,0,0);tc.globalCompositeOperation='destination-out';tc.imageSmoothingQuality='high';
-  for(const f of parts){tc.globalAlpha=1;tc.drawImage(f.a,f.X*sc,f.Y*sc,f.W*sc,f.H*sc);tc.globalAlpha=.5;tc.drawImage(f.b,f.X*sc,f.Y*sc,f.W*sc,f.H*sc)}tc.restore()}
+  for(const f of parts){tc.globalAlpha=1;tc.drawImage(f.a,f.X*sc-OX,f.Y*sc-OY,f.W*sc,f.H*sc);tc.globalAlpha=.5;tc.drawImage(f.b,f.X*sc-OX,f.Y*sc-OY,f.W*sc,f.H*sc)}tc.restore()}
 function legacyFill(tc,o){let e=fillCache.get(o);if(!e){e=[];const rgb=rgbOf(o.c);
     for(const [x,y] of [[o.x,o.y]].concat(o.mx!=null&&Math.abs(o.mx-o.x)>1?[[2*o.mx-o.x,o.y]]:[])){const r=floodMask(tc.canvas,Math.round(x*RES),Math.round(y*RES));if(r)e.push({X:r.X,Y:r.Y,W:r.W,H:r.H,a:maskCanvas(r.A,r.W,r.H,rgb),b:maskCanvas(r.B,r.W,r.H,rgb)})}
     fillCache.set(o,e)}
@@ -117,17 +118,17 @@ function legacyFill(tc,o){let e=fillCache.get(o);if(!e){e=[];const rgb=rgbOf(o.c
 
 /* lasso moves */
 function polyPath(c,poly){c.beginPath();poly.forEach((a,i)=>i?c.lineTo(a[0],a[1]):c.moveTo(a[0],a[1]));c.closePath()}
-function polyRect(poly,cw,ch){const b=bbox(P2(poly)),X=Math.max(0,Math.floor(b.x*RES)-2),Y=Math.max(0,Math.floor(b.y*RES)-2),X1=Math.min(cw,Math.ceil((b.x+b.w)*RES)+2),Y1=Math.min(ch,Math.ceil((b.y+b.h)*RES)+2);return X1>X&&Y1>Y?{X,Y,W:X1-X,H:Y1-Y}:null}
+function polyRect(poly,cw,ch){const b=bbox(P2(poly)),X=Math.max(0,Math.floor(b.x*RES)-2-OX),Y=Math.max(0,Math.floor(b.y*RES)-2-OY),X1=Math.min(cw,Math.ceil((b.x+b.w)*RES)+2-OX),Y1=Math.min(ch,Math.ceil((b.y+b.h)*RES)+2-OY);return X1>X&&Y1>Y?{X,Y,W:X1-X,H:Y1-Y}:null}
 function liftFrom(src,poly){const r=polyRect(poly,src.width,src.height);if(!r)return null;const t=mk(r.W,r.H),c=t.getContext('2d');c.drawImage(src,r.X,r.Y,r.W,r.H,0,0,r.W,r.H);
-  c.globalCompositeOperation='destination-in';c.setTransform(RES,0,0,RES,-r.X,-r.Y);polyPath(c,poly);c.fill();return{...r,img:t}}
-function cutPoly(tc,poly){tc.save();tc.setTransform(RES,0,0,RES,0,0);tc.globalCompositeOperation='destination-out';polyPath(tc,poly);tc.fill();tc.restore()}
+  c.globalCompositeOperation='destination-in';c.setTransform(RES,0,0,RES,-r.X-OX,-r.Y-OY);polyPath(c,poly);c.fill();return{...r,img:t}}
+function cutPoly(tc,poly){tc.save();tc.setTransform(RES,0,0,RES,-OX,-OY);tc.globalCompositeOperation='destination-out';polyPath(tc,poly);tc.fill();tc.restore()}
 function applyMove(tc,o){const Lf=liftFrom(tc.canvas,o.poly);if(!Lf)return;if(o.mode!=='copy')cutPoly(tc,o.poly);if(o.mode==='del')return;
-  tc.save();tc.setTransform(RES,0,0,RES,0,0);tc.transform(...o.m);tc.translate(Lf.X/RES,Lf.Y/RES);tc.scale(1/RES,1/RES);tc.imageSmoothingQuality='high';tc.drawImage(Lf.img,0,0);tc.restore()}
+  tc.save();tc.setTransform(RES,0,0,RES,-OX,-OY);tc.transform(...o.m);tc.translate((Lf.X+OX)/RES,(Lf.Y+OY)/RES);tc.scale(1/RES,1/RES);tc.imageSmoothingQuality='high';tc.drawImage(Lf.img,0,0);tc.restore()}
 
 /* text */
 const FONTS={sans:['600','system-ui,-apple-system,"Segoe UI",Roboto,sans-serif'],serif:['400','Georgia,"Times New Roman",serif'],hand:['400','"Bradley Hand","Segoe Print","Chalkboard SE","Comic Sans MS",cursive'],bold:['800','system-ui,-apple-system,"Segoe UI",Roboto,sans-serif']};
 const fontOf=(f,size)=>{const F=FONTS[f]||FONTS.sans;return `${F[0]} ${size}px ${F[1]}`};
-function drawText(tc,o,raw){tc.save();if(!raw)tc.setTransform(RES,0,0,RES,0,0);tc.globalAlpha*=o.op/100;tc.fillStyle=colour(o.c);tc.font=fontOf(o.font,o.size);tc.textBaseline='top';
+function drawText(tc,o,raw){tc.save();if(!raw)tc.setTransform(RES,0,0,RES,-OX,-OY);tc.globalAlpha*=o.op/100;tc.fillStyle=colour(o.c);tc.font=fontOf(o.font,o.size);tc.textBaseline='top';
   String(o.s).split('\n').forEach((l,i)=>tc.fillText(l,o.x,o.y+i*o.size*1.2));tc.restore()}
 function textBox(o){sctx.save();sctx.font=fontOf(o.font,o.size);const ls=String(o.s).split('\n'),w=Math.max(o.size*.5,...ls.map(l=>sctx.measureText(l).width));sctx.restore();return{x:o.x,y:o.y,w,h:ls.length*o.size*1.2}}
 
@@ -143,7 +144,7 @@ const SHAPES=[['circle','Circle','M2 50a48 48 0 1 0 96 0a48 48 0 1 0-96 0Z'],['s
  ['cloud','Cloud','M28 80C15 80 6 71 6 59c0-11 8-19 18-20 2-14 13-23 27-23 12 0 22 7 26 18 11 0 21 9 21 22 0 14-11 24-24 24Z'],
  ['arrow','Arrow','M4 38h56V16l36 34-36 34V62H4Z'],['banner','Banner','M2 30h96l-10 20 10 20H2l10-20Z']];
 const path2=d=>{let p=p2d.get(d);if(!p){p=new Path2D(d);p2d.set(d,p)}return p};
-function placeT(tc,o,raw){if(!raw)tc.setTransform(RES,0,0,RES,0,0);tc.translate(o.x+o.w/2,o.y+o.h/2);tc.rotate(o.r||0);tc.scale(o.flip?-1:1,1)}
+function placeT(tc,o,raw){if(!raw)tc.setTransform(RES,0,0,RES,-OX,-OY);tc.translate(o.x+o.w/2,o.y+o.h/2);tc.rotate(o.r||0);tc.scale(o.flip?-1:1,1)}
 function paintImg(tc,o,raw){const im=assetImgs.get(o.a);if(!im)return;tc.save();placeT(tc,o,raw);tc.globalAlpha*=(o.op??100)/100;tc.imageSmoothingQuality='high';tc.drawImage(im,-o.w/2,-o.h/2,o.w,o.h);tc.restore()}
 function paintShape(tc,o,raw){tc.save();placeT(tc,o,raw);tc.scale(o.w/100,o.h/100);tc.translate(-50,-50);tc.globalAlpha*=(o.op??100)/100;tc.fillStyle=colour(o.c);tc.fill(path2(o.d));tc.restore()}
 

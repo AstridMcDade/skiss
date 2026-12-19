@@ -4,7 +4,17 @@ Skiss is a drawing and cut-file studio for phones, tablets and computers. You dr
 
 It runs in the browser, installs to the home screen like an app, and works offline. Drawings stay on the device that made them.
 
-**Version 0.6.3 (test)**
+**Version 0.6.4 (test)**
+
+## New in 0.6.4
+
+- **Eyedropper.** It's a new tool in the left rail, or press **K**. Tap anywhere on the drawing to pick up that colour, and Skiss goes back to the tool you were using. With the brush, fill or text, **Alt+click** picks a colour without switching tools.
+- **Turn the page.**
+  - **Phones and tablets:** twist two fingers.
+  - **Computers:** use the ⟲ ⟳ buttons next to the zoom, or press **R** / **Shift+R** to turn 15° at a time.
+  - **Straightening:** the angle shows next to the zoom. Tap it to straighten the page. Turning only changes your view, not the drawing, the files or the export.
+- **Lasso keeps text editable.** Text inside a lasso loop moves and resizes as text, so you can still edit it with the Text tool afterwards. Duplicating, deleting and saving as a sticker include the text too. Turning or flipping text inside a selection still makes it part of the picture, and Skiss tells you when that happens.
+- **Sharp close-ups.** On computers and tablets, zoom in past about 240% and stop, and Skiss redraws what's on screen at full sharpness. While you're still zooming or moving, you see the normal view for a moment. Phones keep the normal view to save memory.
 
 ## New in 0.6.3
 
@@ -104,6 +114,10 @@ If you'd like testers to email feedback directly, open `skiss.js` (on GitHub, op
 10. **Fixes to confirm:** tap a drawing's *name* in the gallery to open it. Open Cut files and use Undo.
 11. **Border (new in 0.6.2):** open the Beetle sample, go to **Cut files › Colours**, tap **Border** and try 1, 2 and 5 mm in a few colours. Download the DXF and check the Border file opens in Silhouette Studio, sitting round the outside of the design.
 12. **Mirror for iron-on (new):** turn it on, download, and check in Silhouette Studio that the design is flipped. Turn it off and check it's the right way round again.
+15. **Eyedropper (new in 0.6.4):** pick a colour from a fill, a line and a photo you've placed. Check Skiss goes back to your tool afterwards. On a computer, try **Alt+click** with the brush.
+16. **Turn the page (new):** twist two fingers on a phone or tablet, or press **R** on a computer. Draw a few strokes on the turned page and check they land under your finger or pen, then tap the angle to straighten.
+17. **Lasso and text (new):** write some text, lasso it with a drawing next to it, then move and resize the selection. Tap the text with the Text tool and check you can still edit it.
+18. **Sharp close-ups (new, computers and tablets):** zoom right in on a line and on some text, stop, and check they become crisp after a moment.
 14. **Layer order (new in 0.6.3):** in the Beetle sample's **Colours**, move a colour down with **↓** and check the file numbers and the Read me follow the new order. Weed a test piece with fine lines both ways round and note which is easier.
 13. **Dark background (new):** insert a picture of a black shape on a dark background, tap **Remove background** and lower **Strength** to 1–3 until only the background goes.
 
@@ -135,8 +149,8 @@ Tap **Cut files** (the scissors). Red and coloured lines on the page show exactl
 ## Releasing an update
 
 1. Change the version in **both** places so they match:
-   - `skiss.js`, near the top: `const VERSION='0.6.3';`
-   - `sw.js`: `const VERSION = 'skiss-0.6.3';`
+   - `skiss.js`, near the top: `const VERSION='0.6.4';`
+   - `sw.js`: `const VERSION = 'skiss-0.6.4';`
 2. Upload the changed files again (**Add file › Upload files**, then **Commit changes**).
 3. Within a few minutes, testers who open Skiss see "A new version of Skiss is ready" with a **Reload** button.
 
@@ -144,7 +158,7 @@ To change the code, edit the parts in `src/` and run `sh src/build.sh` to rebuil
 
 ---
 
-## Known limits in 0.6.3
+## Known limits in 0.6.4
 
 - **Remove background works by colour, not AI.** It's best on plain or evenly lit backgrounds. Busy backgrounds, or a subject the same colour as its background, need a few extra taps or a lower Strength. Spaces enclosed by the subject stay until you tap them.
 - **Glowing artwork:** a soft glow round a dark subject is treated as part of the subject, so details hidden in the glow (teeth, small scales) can merge. Detail smaller than about 1.5 mm at the cut size is too small to cut and weed. Enlarge it in the drawing first.
@@ -152,7 +166,11 @@ To change the code, edit the parts in `src/` and run `sh src/build.sh` to rebuil
 - **Remove background is offered while placing a picture.** For a picture already placed, use **Rubber › Tap colour**.
 - **Layers per device:** up to 8 on phones and other low-memory devices, and up to 16 on computers and larger tablets.
 - **The Hand text style** uses each device's own handwriting font, so it looks different on Android, iPhone and computers.
-- **Lasso moves and merges become part of the picture,** so text moved with the lasso can't be edited afterwards. Drag text with the Text tool to keep it editable.
+- **Drawings with lasso moves stay as pictures.** A lasso move becomes part of the picture, apart from text, which stays editable. Turning or flipping a selection with text in it makes the text part of the picture too.
+- **Sharp close-ups:**
+  - **Phones** keep the normal view, to save memory.
+  - **Very old drawings:** fills in drawings from version 0.3 stay at the normal sharpness.
+- **Drawings don't sync between devices.** That's by design, because nothing is uploaded. Use **Back up** and restore to move them.
 - **The Colours vectoriser** works best on drawings with flat colour. With photos, choose a clear image with few colours. It removes slivers narrower than about 0.8 mm, which a cutter can't weed anyway.
 - **Drawings don't sync between devices.** Use **Back up** to save a file, and restore it on another device.
 - **Paper guides** (grid, dots, lines) are not included in exports.
